@@ -35,6 +35,7 @@ import { spawnSync } from "node:child_process";
 import { detectSelfEditedRuleFiles } from "./checks/selfEditedRules.js";
 import { scanHistory, renderHistory, renderHistoryPerRule } from "./historyReport.js";
 import { recommendRules, renderRecommendations } from "./recommend.js";
+import { analyzeLoad, renderLoadCheck } from "./loadCheck.js";
 import { explainRule, renderWhy, explainAll, renderAllWhy, whyList, renderWhyList } from "./why.js";
 import { observeSessions, renderNoRules, draftRulesFromHistory } from "./sessionObserve.js";
 import { listSessionRows, renderSessionList } from "./listSessions.js";
@@ -1980,6 +1981,17 @@ program
     const days = Number.isFinite(parsed) && parsed > 0 ? parsed : 30;
     const summary = await scanHistory(cwd, rules, days, Date.now(), undefined, { version: pkg.version });
     console.log(renderRecommendations(recommendRules(rules, summary), name, summary.sessionsScanned));
+  });
+
+program
+  .command("loadcheck")
+  .description(
+    "Per agent, what it ACTUALLY loads from your rules files — NO session needed. Shows which files each agent (Claude Code, Codex, Cursor, Copilot, …) reads, the estimated tokens that rules text costs on EVERY turn, and a warning when a Codex AGENTS.md is over the 32 KiB limit (rules past the cut never load for Codex). Says \"verified\" only when a real session for that agent showed your rules in context, \"unverified\" otherwise — never a false \"loaded\". Read-only; no verdict, nothing sent."
+  )
+  .option("--json", "output machine-readable JSON (per-agent files, bytes, tokens, verified status, Codex truncation)")
+  .action((opts: { json?: boolean }) => {
+    const report = analyzeLoad(process.cwd());
+    console.log(opts.json ? JSON.stringify(report, null, 2) : renderLoadCheck(report));
   });
 
 program
