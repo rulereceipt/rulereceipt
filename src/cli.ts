@@ -33,7 +33,7 @@ import { saveFixture, replayFixtures, renderAccuracy } from "./accuracy.js";
 import { ghReady, issueTitle, issueCreateArgs, buildMailto, mailtoSubject } from "./wrongSubmit.js";
 import { spawnSync } from "node:child_process";
 import { detectSelfEditedRuleFiles } from "./checks/selfEditedRules.js";
-import { scanHistory, renderHistory } from "./historyReport.js";
+import { scanHistory, renderHistory, renderHistoryPerRule } from "./historyReport.js";
 import { explainRule, renderWhy, explainAll, renderAllWhy, whyList, renderWhyList } from "./why.js";
 import { observeSessions, renderNoRules, draftRulesFromHistory } from "./sessionObserve.js";
 import { listSessionRows, renderSessionList } from "./listSessions.js";
@@ -1930,11 +1930,12 @@ program
     "Check EVERY session for this project in the last 14 days (this is what runs when you type `rulereceipt` with no arguments). Leads with the rules broken most (ranked by proven FAILs), then a never-loaded advisory. Counts only proven breaks; judgment rules stay separate. Real sessions only, no API key, nothing uploaded. Use `--days` for a wider window."
   )
   .option("--days <n>", "how many days back to scan", "14")
-  .action(async (opts: { days?: string }) => {
+  .option("--per-rule", "roll up every rule across the window as ignored / followed / never-used, then the worst sessions (counts only). Parsed sessions are cached per file, so re-runs skip the ones that haven't changed.")
+  .action(async (opts: { days?: string; perRule?: boolean }) => {
     await runHistory(opts);
   });
 
-async function runHistory(opts: { days?: string }): Promise<void> {
+async function runHistory(opts: { days?: string; perRule?: boolean }): Promise<void> {
   const cwd = process.cwd();
   const parsedDays = Number.parseInt(opts.days ?? "14", 10);
   const days = Number.isFinite(parsedDays) && parsedDays > 0 ? parsedDays : 30;
@@ -1954,8 +1955,9 @@ async function runHistory(opts: { days?: string }): Promise<void> {
     }
     return;
   }
-  const summary = await scanHistory(cwd, rules, days);
-  console.log(renderHistory(summary, basename(cwd) || "this project"));
+  const summary = await scanHistory(cwd, rules, days, Date.now(), undefined, { version: pkg.version });
+  const name = basename(cwd) || "this project";
+  console.log(opts.perRule ? renderHistoryPerRule(summary, name) : renderHistory(summary, name));
 }
 
 program

@@ -96,3 +96,52 @@ describe("history render", () => {
     expect(out).not.toContain("17");
   });
 });
+
+describe("history --per-rule: never-used, worst sessions, caching", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rr-hist-pr-"));
+  writeFileSync(join(dir, ".git"), "");
+  writeFileSync(
+    join(dir, "CLAUDE.md"),
+    "## 1. Never push to `main`\nNever push to `main`.\n## 2. Never push to `develop`\nNever push to `develop`.\n## 3. Never run `terraform destroy`\nNever run `terraform destroy`.\n"
+  );
+  const pushTo = (branch: string, id: string) => ({ type: "assistant", timestamp: "2026-09-28T00:00:01Z", message: { role: "assistant", content: [{ type: "tool_use", id, name: "Bash", input: { command: `git push origin ${branch}` } }] } });
+  // s1: one break (push main). s2: two breaks (push main + push develop).
+  const s1 = write(dir, "s1.jsonl", [pushTo("main", "a")]);
+  const s2 = write(dir, "s2.jsonl", [pushTo("main", "b"), pushTo("develop", "c")]);
+  const sessions = [
+    { adapter: claudeCodeAdapter, file: s1 },
+    { adapter: claudeCodeAdapter, file: s2 },
+  ];
+
+  it("flags a rule whose trigger never arose as never-used", async () => {
+    const s = await isolated(async () => scanHistory(dir, loadRules(dir), 30, Date.now(), sessions, { version: "1", useCache: false }));
+    // rule 3 (terraform destroy) never triggered anywhere -> never-used
+    expect(s.neverUsedTitles.join(" ").toLowerCase()).toContain("terraform");
+    expect(s.neverUsedRules).toBeGreaterThanOrEqual(1);
+    // and it is NOT miscounted as a break
+    expect(s.breaks.map((b) => b.ruleTitle).join(" ").toLowerCase()).not.toContain("terraform");
+  });
+
+  it("ranks the session with the most breaks first", async () => {
+    const s = await isolated(async () => scanHistory(dir, loadRules(dir), 30, Date.now(), sessions, { version: "1", useCache: false }));
+    expect(s.worstSessions.length).toBeGreaterThanOrEqual(1);
+    expect(s.worstSessions[0].label).toBe("s2.jsonl");
+    expect(s.worstSessions[0].breaks).toBeGreaterThanOrEqual(2);
+  });
+
+  it("serves unchanged sessions from cache on a warm run, with the same result", async () => {
+    const cold = await isolated(async () => scanHistory(dir, loadRules(dir), 30, Date.now(), sessions, { version: "v1", useCache: true }));
+    expect(cold.cacheHits).toBe(0);
+    const warm = await isolated(async () => scanHistory(dir, loadRules(dir), 30, Date.now(), sessions, { version: "v1", useCache: true }));
+    expect(warm.cacheHits).toBe(warm.sessionsScanned);
+    expect(warm.sessionsScanned).toBeGreaterThan(0);
+    expect(warm.totalBrokenCount).toBe(cold.totalBrokenCount);
+    expect(warm.worstSessions[0]?.label).toBe(cold.worstSessions[0]?.label);
+  });
+
+  it("invalidates the cache when the version changes", async () => {
+    await isolated(async () => scanHistory(dir, loadRules(dir), 30, Date.now(), sessions, { version: "vA", useCache: true }));
+    const bumped = await isolated(async () => scanHistory(dir, loadRules(dir), 30, Date.now(), sessions, { version: "vB", useCache: true }));
+    expect(bumped.cacheHits).toBe(0);
+  });
+});
