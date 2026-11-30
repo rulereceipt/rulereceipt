@@ -34,6 +34,7 @@ import { ghReady, issueTitle, issueCreateArgs, buildMailto, mailtoSubject } from
 import { spawnSync } from "node:child_process";
 import { detectSelfEditedRuleFiles } from "./checks/selfEditedRules.js";
 import { scanHistory, renderHistory, renderHistoryPerRule } from "./historyReport.js";
+import { recommendRules, renderRecommendations } from "./recommend.js";
 import { explainRule, renderWhy, explainAll, renderAllWhy, whyList, renderWhyList } from "./why.js";
 import { observeSessions, renderNoRules, draftRulesFromHistory } from "./sessionObserve.js";
 import { listSessionRows, renderSessionList } from "./listSessions.js";
@@ -1959,6 +1960,27 @@ async function runHistory(opts: { days?: string; perRule?: boolean }): Promise<v
   const name = basename(cwd) || "this project";
   console.log(opts.perRule ? renderHistoryPerRule(summary, name) : renderHistory(summary, name));
 }
+
+program
+  .command("recommend")
+  .description(
+    "Advise what to do about each rule, from how it actually behaved across your recent sessions plus whether a machine can check it: enforce with a hook, reword to make it checkable, consider deleting (never used), or keep watching. Advice only — NEVER edits your rules files. Real sessions, no API key, nothing uploaded."
+  )
+  .option("--days <n>", "how many days back to scan", "30")
+  .action(async (opts: { days?: string }) => {
+    const cwd = process.cwd();
+    const rules = loadRules(cwd);
+    const name = basename(cwd) || "this project";
+    if (rules.length === 0) {
+      console.log("No rules file found for this project, so there's nothing to recommend. Add a CLAUDE.md or AGENTS.md first.");
+      process.exitCode = 1;
+      return;
+    }
+    const parsed = Number.parseInt(opts.days ?? "30", 10);
+    const days = Number.isFinite(parsed) && parsed > 0 ? parsed : 30;
+    const summary = await scanHistory(cwd, rules, days, Date.now(), undefined, { version: pkg.version });
+    console.log(renderRecommendations(recommendRules(rules, summary), name, summary.sessionsScanned));
+  });
 
 program
   .command("team <folder>")
