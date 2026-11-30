@@ -27,6 +27,7 @@ import { runHealth, renderHealth } from "./health.js";
 import { evaluateSession } from "./evaluate.js";
 import { detectGuardTamper, renderGuardTamper } from "./checks/guardTamper.js";
 import { detectShadowSignals, renderShadowSignals, type ShadowFinding } from "./checks/shadowSignals.js";
+import { detectBuiltinSafety, renderBuiltinSafety } from "./checks/builtinSafety.js";
 import { buildWrongReport, findTarget, reportedLabel } from "./wrong.js";
 import { saveFixture, replayFixtures, renderAccuracy } from "./accuracy.js";
 import { ghReady, issueTitle, issueCreateArgs, buildMailto, mailtoSubject } from "./wrongSubmit.js";
@@ -298,10 +299,13 @@ interface CheckOptions {
   exportPath?: boolean | string;
   /** Name recorded in the export (default: RULERECEIPT_DEV, then git user.name). */
   dev?: string;
+  /** Built-in safety pack (force-push, reset --hard, .env/secret commits, hard-coded secrets, global installs). Advisory, labelled built-in, never counted or exit-affecting. Default on; --no-builtin turns it off. */
+  builtin?: boolean;
 }
 
 async function runCheck(opts: CheckOptions) {
   const { markdown, json, checkUpdates, share, email, emailAlways, llm, telemetry, html, timeline, exitZero, requireSession, showSkipped, hooks, transcriptOverride, judgmentsPath, judgeContext, exportPath, dev } = opts;
+  const builtinOn = opts.builtin !== false;
   // When --transcript points at a session recorded in ANOTHER project, load the
   // rules from that project's cwd (where the agent actually ran) rather than
   // wherever this command happens to be invoked — otherwise a Codex rollout from
@@ -602,6 +606,13 @@ async function runCheck(opts: CheckOptions) {
     // group, so keep it there.
     const shadowLines = renderShadowSignals(markdown ? shadowFindings : shadowFindings.filter((f) => f.signal !== "edited-rule-not-loaded"));
     if (shadowLines.length) console.log(shadowLines.join("\n"));
+    // Built-in safety pack (advisory — not your rules, not a verdict, not counted,
+    // no exit-code effect; frozen-44 user-rule verdicts are untouched). On by
+    // default so the tool is useful with no rules file; --no-builtin turns it off.
+    if (builtinOn) {
+      const builtinLines = renderBuiltinSafety(detectBuiltinSafety(events));
+      if (builtinLines.length) console.log(builtinLines.join("\n"));
+    }
     // --hooks: paste-ready enforcement for the mechanically-checkable rules that
     // broke or were unclear. Opt-in (keeps default output clean); never writes
     // settings; built on blockHintFor so it never overclaims a block.
@@ -852,6 +863,7 @@ program
     "team preview: write a shareable export (verdicts + the quoted evidence line only, no transcript, no absolute paths) to PATH or .rulereceipt/export-<date>.json. Local; nothing is uploaded. Merge several with `rulereceipt team <folder>`."
   )
   .option("--dev <name>", "name recorded in the export (default: RULERECEIPT_DEV, then your git user.name).")
+  .option("--no-builtin", "turn off the built-in safety pack (force-push, reset --hard, committing a .env, hard-coded secrets, global installs). It is advisory only — labelled 'built-in', never counted and never affects the exit code.")
   .action((opts) => {
     if (opts.listSessions) {
       const cwd = process.cwd();
@@ -879,6 +891,7 @@ program
       judgeContext: Boolean(opts.judgeContext),
       exportPath: opts.export ?? false,
       dev: opts.dev,
+      builtin: opts.builtin !== false,
     }).catch((err) => {
       console.error("Something went wrong:", err instanceof Error ? err.message : err);
       process.exitCode = 1;
