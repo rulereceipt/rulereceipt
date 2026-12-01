@@ -202,6 +202,12 @@ check "extract --stdout: states it changed no files"    'out "$PB" extract --std
 check "extract: writes the default snapshot file"       'rc "$PB" extract --force >/dev/null; [ -f "$PB/.rulereceipt/extracted-rules.md" ]'
 check "extract: refuses to overwrite a real rules file" '[ "$(rc "$PB" extract --out CLAUDE.md)" = "1" ]'
 
+echo "== reload (compaction drift + paste-ready fix) =="
+check "reload --emit: prints the rules block only"      'out "$PB" reload --emit | grep -qi "main" && ! out "$PB" reload --emit | grep -qi "compaction drift"'
+check "reload: prints the SessionStart:compact hook"    'out "$PB" reload | grep -q "SessionStart" && out "$PB" reload | grep -q "compact"'
+printf '%s\n' '{"type":"user","message":{"content":"Contents of /x/CLAUDE.md (project instructions, checked into the codebase):"}}' '{"type":"user","message":{"content":[]},"isCompactSummary":true}' '{"type":"assistant","message":{"content":"after"}}' > "$PB/drift.jsonl"
+check "reload: detects drift (rules dropped post-compact)" 'out "$PB" reload --transcript drift.jsonl | grep -qi "Compaction drift"'
+
 echo "== doctor --capabilities (capability matrix) =="
 check "doctor --capabilities: lists claude-code"        'out "$PB" doctor --capabilities | grep -qi "claude-code"'
 check "doctor --capabilities: codex shown supported"    'out "$PB" doctor --capabilities | grep -qi "codex" && out "$PB" doctor --capabilities | grep -Ei "codex +supported"'

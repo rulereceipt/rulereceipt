@@ -37,6 +37,7 @@ import { scanHistory, renderHistory, renderHistoryPerRule } from "./historyRepor
 import { recommendRules, renderRecommendations } from "./recommend.js";
 import { analyzeLoad, renderLoadCheck } from "./loadCheck.js";
 import { extractRulesFile } from "./extract.js";
+import { compactionDrift, buildReloadBlock, reloadHookSnippet } from "./reload.js";
 import { explainRule, renderWhy, explainAll, renderAllWhy, whyList, renderWhyList } from "./why.js";
 import { observeSessions, renderNoRules, draftRulesFromHistory } from "./sessionObserve.js";
 import { listSessionRows, renderSessionList } from "./listSessions.js";
@@ -1982,6 +1983,66 @@ program
     const days = Number.isFinite(parsed) && parsed > 0 ? parsed : 30;
     const summary = await scanHistory(cwd, rules, days, Date.now(), undefined, { version: pkg.version });
     console.log(renderRecommendations(recommendRules(rules, summary), name, summary.sessionsScanned));
+  });
+
+program
+  .command("reload")
+  .description(
+    "Compaction drift + the fix. When a long session compacts, the summary often drops your CLAUDE.md/AGENTS.md — the agent then works WITHOUT your rules in context. This checks your latest session for that drift, prints a paste-ready block of your rules to drop straight back into the chat, and the SessionStart:compact hook that re-injects them automatically. Read-only; writes nothing. Use --emit to print ONLY the rules block (that's what the hook runs)."
+  )
+  .option("--emit", "print ONLY the paste-ready rules block (no drift analysis) — used by the SessionStart hook")
+  .option("--all", "include global (~/.claude) rules in the block, not just this project's")
+  .option("--transcript <path>", "analyze a specific session file for drift")
+  .action((opts: { emit?: boolean; all?: boolean; transcript?: string }) => {
+    const cwd = process.cwd();
+    const rules = loadRules(cwd);
+    if (rules.length === 0) {
+      if (opts.emit) return; // hook context: emit nothing rather than a message
+      console.log("No rules file found for this project, so there's nothing to reload. Add a CLAUDE.md or AGENTS.md first.");
+      process.exitCode = 1;
+      return;
+    }
+    const block = buildReloadBlock(rules, { includeGlobal: Boolean(opts.all) });
+
+    // --emit: clean stdout for the hook — just the rules, nothing else.
+    if (opts.emit) {
+      console.log(block);
+      return;
+    }
+
+    console.log("RuleReceipt · reload  (compaction drift + the fix)");
+    console.log("");
+
+    // Drift analysis from the latest (or named) session.
+    const sessionFile = opts.transcript ? resolve(cwd, opts.transcript) : findLatestSession(cwd)?.file;
+    if (!sessionFile) {
+      console.log("No session found for this project yet — nothing to analyze. Here's the reload block anyway.");
+    } else if (sessionFile.includes("#")) {
+      console.log("Your latest session is in a database store that can't be scanned for drift here — the reload block is below regardless.");
+    } else {
+      try {
+        const d = compactionDrift(readFileSync(sessionFile, "utf-8"));
+        if (d.compactions === 0) {
+          console.log("No compaction in your latest session — your rules were not dropped by one.");
+        } else if (d.drift) {
+          console.log(`⚠ Compaction drift: your latest session compacted ${d.compactions} time${d.compactions === 1 ? "" : "s"} and your rules were NOT in context afterward.`);
+          console.log("  The agent was running without them — not ignoring them, it couldn't see them. Paste the block below to restore them.");
+        } else {
+          console.log(`A compaction happened (${d.compactions}×) but your rules were re-injected after it — no drift. The block below is here if you want it anyway.`);
+        }
+      } catch {
+        console.log("Couldn't read your latest session to check for drift — the reload block is below regardless.");
+      }
+    }
+    console.log("");
+    console.log("Paste this back into the chat to restore your rules:");
+    console.log("");
+    console.log(block);
+    console.log("");
+    console.log("Automate it — add this to .claude/settings.json so your rules reload after every compaction,");
+    console.log("then start a new session so the hook loads:");
+    console.log("");
+    console.log(reloadHookSnippet().split("\n").map((l) => `  ${l}`).join("\n"));
   });
 
 program

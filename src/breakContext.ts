@@ -118,6 +118,11 @@ export function isCompactionLine(line: string): boolean {
   return COMPACTION.test(line);
 }
 
+/** True when a transcript line is a rules file being injected into context. */
+export function isRulesInjectionLine(line: string): boolean {
+  return RULES_INJECTION.test(line);
+}
+
 /** The human's own message on a user line (string content), or null. */
 function userTyped(line: string): string | null {
   try {
