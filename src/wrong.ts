@@ -29,7 +29,7 @@ export function reportedLabel(r: CheckResult): string {
   return "Couldn't tell";
 }
 
-const SECRET_PATTERNS: Array<[RegExp, string]> = [
+export const SECRET_PATTERNS: Array<[RegExp, string]> = [
   // Private key blocks and passwords inside URLs go FIRST — before the email
   // rule, which would otherwise partially rewrite a user:pass@host authority.
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "<redacted-private-key>"],

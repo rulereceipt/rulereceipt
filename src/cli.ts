@@ -38,6 +38,7 @@ import { recommendRules, renderRecommendations } from "./recommend.js";
 import { analyzeLoad, renderLoadCheck } from "./loadCheck.js";
 import { extractRulesFile } from "./extract.js";
 import { compactionDrift, buildReloadBlock, reloadHookSnippet } from "./reload.js";
+import { scanRulesFiles, renderScan } from "./securityScan.js";
 import { explainRule, renderWhy, explainAll, renderAllWhy, whyList, renderWhyList } from "./why.js";
 import { observeSessions, renderNoRules, draftRulesFromHistory } from "./sessionObserve.js";
 import { listSessionRows, renderSessionList } from "./listSessions.js";
@@ -1983,6 +1984,20 @@ program
     const days = Number.isFinite(parsed) && parsed > 0 ? parsed : 30;
     const summary = await scanHistory(cwd, rules, days, Date.now(), undefined, { version: pkg.version });
     console.log(renderRecommendations(recommendRules(rules, summary), name, summary.sessionsScanned));
+  });
+
+program
+  .command("scan")
+  .description(
+    "Security-scan your rules FILES — NO session needed. Finds three things that don't belong in a file the agent reads every session and people increasingly copy/import: committed secrets (API keys, tokens, webhooks — reported by prefix + length only, never the value), prompt-injection patterns (ignore-previous-instructions, exfiltration, curl|sh, hide-from-user, remote @imports — a line that merely describes/defends against them is not flagged), and hidden Unicode (zero-width, bidi-override / Trojan Source, Unicode Tag characters). Deterministic and read-only; nothing is sent. Advisory: exits 0 unless you pass --strict."
+  )
+  .option("--json", "output machine-readable JSON (findings + counts)")
+  .option("--strict", "exit 1 when any finding is reported (for CI); default exits 0")
+  .option("--all", "scan global (~/.claude) rules files too, not just this project's")
+  .action((opts: { json?: boolean; strict?: boolean; all?: boolean }) => {
+    const report = scanRulesFiles(process.cwd(), { includeGlobal: Boolean(opts.all) });
+    console.log(opts.json ? JSON.stringify(report, null, 2) : renderScan(report));
+    if (opts.strict && report.findings.length > 0) process.exitCode = 1;
   });
 
 program
