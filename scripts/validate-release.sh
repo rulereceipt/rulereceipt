@@ -195,6 +195,13 @@ check "health: reports a dead file path"                'out "$PHR" health | gre
 check "health: does NOT flag a forbidden path"          '! out "$PHR" health | grep -q -- "config/secrets.env"'
 check "health --strict: exits 1 on a reference defect"  '[ "$(rc "$PHR" health --strict)" = "1" ]'
 
+echo "== extract (editable rules snapshot) =="
+check "extract --stdout: prints the snapshot header"    'out "$PB" extract --stdout | grep -qi "editable snapshot"'
+check "extract --stdout: includes a rule's text"        'out "$PB" extract --stdout | grep -qi "main"'
+check "extract --stdout: states it changed no files"    'out "$PB" extract --stdout | grep -qi "did NOT change"'
+check "extract: writes the default snapshot file"       'rc "$PB" extract --force >/dev/null; [ -f "$PB/.rulereceipt/extracted-rules.md" ]'
+check "extract: refuses to overwrite a real rules file" '[ "$(rc "$PB" extract --out CLAUDE.md)" = "1" ]'
+
 echo "== doctor --capabilities (capability matrix) =="
 check "doctor --capabilities: lists claude-code"        'out "$PB" doctor --capabilities | grep -qi "claude-code"'
 check "doctor --capabilities: codex shown supported"    'out "$PB" doctor --capabilities | grep -qi "codex" && out "$PB" doctor --capabilities | grep -Ei "codex +supported"'

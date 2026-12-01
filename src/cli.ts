@@ -36,6 +36,7 @@ import { detectSelfEditedRuleFiles } from "./checks/selfEditedRules.js";
 import { scanHistory, renderHistory, renderHistoryPerRule } from "./historyReport.js";
 import { recommendRules, renderRecommendations } from "./recommend.js";
 import { analyzeLoad, renderLoadCheck } from "./loadCheck.js";
+import { extractRulesFile } from "./extract.js";
 import { explainRule, renderWhy, explainAll, renderAllWhy, whyList, renderWhyList } from "./why.js";
 import { observeSessions, renderNoRules, draftRulesFromHistory } from "./sessionObserve.js";
 import { listSessionRows, renderSessionList } from "./listSessions.js";
@@ -1981,6 +1982,47 @@ program
     const days = Number.isFinite(parsed) && parsed > 0 ? parsed : 30;
     const summary = await scanHistory(cwd, rules, days, Date.now(), undefined, { version: pkg.version });
     console.log(renderRecommendations(recommendRules(rules, summary), name, summary.sessionsScanned));
+  });
+
+program
+  .command("extract")
+  .description(
+    "Write ONE editable snapshot of every rule RuleReceipt loads for this project — gathered from where they actually live (global ~/.claude, the project CLAUDE.md/AGENTS.md, subfolder files, @imports, and Claude memory) into a single Markdown file, each annotated with its source and whether it's checkable. A SNAPSHOT, not a rewrite: it never changes your real rules files — you edit the snapshot and copy back what you want. Writes to .rulereceipt/extracted-rules.md by default; --stdout prints instead."
+  )
+  .option("-o, --out <path>", "where to write (default: .rulereceipt/extracted-rules.md)")
+  .option("--stdout", "print to stdout instead of writing a file")
+  .option("--force", "overwrite the output file if it already exists")
+  .action((opts: { out?: string; stdout?: boolean; force?: boolean }) => {
+    const cwd = process.cwd();
+    const rules = loadRules(cwd);
+    if (rules.length === 0) {
+      console.log("No rules file found for this project, so there's nothing to extract. Add a CLAUDE.md or AGENTS.md first.");
+      process.exitCode = 1;
+      return;
+    }
+    const content = extractRulesFile(rules, { projectName: basename(cwd) || "this project", version: pkg.version, now: new Date() });
+    if (opts.stdout) {
+      console.log(content);
+      return;
+    }
+    const outPath = opts.out ? resolve(cwd, opts.out) : join(cwd, ".rulereceipt", "extracted-rules.md");
+    // Never write over a real rules file — RuleReceipt does not edit the files it
+    // audits (the same promise `recommend` makes). The snapshot is a separate doc.
+    const RULES_FILENAMES = new Set(["claude.md", "claude.local.md", "agents.md", "agent.md", "agents.local.md", "gemini.md", ".cursorrules", ".windsurfrules", "copilot-instructions.md"]);
+    const lowerBase = basename(outPath).toLowerCase();
+    if (RULES_FILENAMES.has(lowerBase) || /[/\\]\.(?:cursor|claude|agents)[/\\]rules[/\\]/i.test(outPath)) {
+      console.log(`Refusing to write to ${outPath}: that's a rules file RuleReceipt reads, and extract never edits your rules files. Choose a different --out path.`);
+      process.exitCode = 1;
+      return;
+    }
+    if (existsSync(outPath) && !opts.force) {
+      console.log(`${outPath} already exists — open it, or re-run with --force to overwrite. Not overwriting.`);
+      return;
+    }
+    mkdirSync(dirname(outPath), { recursive: true });
+    writeFileSync(outPath, content);
+    console.log(`Extracted ${rules.length} rule${rules.length === 1 ? "" : "s"} → ${outPath}`);
+    console.log("Edit it freely. It governs nothing until you copy rules back into your CLAUDE.md / AGENTS.md — your real rules files were not touched.");
   });
 
 program
