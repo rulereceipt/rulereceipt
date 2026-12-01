@@ -58,22 +58,33 @@ function isFile(p: string): boolean {
   }
 }
 
-/** The @import paths a file names, resolved to absolute paths (existence not yet checked). */
-export function importTargets(filePath: string, content: string): string[] {
+/**
+ * The @import references a file names: the raw `@token` as written (minus the
+ * leading `@` and trailing prose punctuation) paired with its resolved absolute
+ * path. Existence is NOT checked here — the health lint uses this to surface a
+ * broken import by its original token, which the resolved path alone loses.
+ */
+export function importTargetsDetailed(filePath: string, content: string): { raw: string; resolved: string }[] {
   const base = dirname(filePath);
   const stripped = stripCodeForImports(content);
-  const targets: string[] = [];
+  const out: { raw: string; resolved: string }[] = [];
   // An import is `@` at line start or after whitespace, then a path with no spaces.
   const re = /(?:^|\s)@(\S+)/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(stripped)) !== null) {
-    let p = m[1].replace(/[).,;:'"]+$/, ""); // trailing prose punctuation is not part of the path
-    if (p.length === 0) continue;
+    const raw = m[1].replace(/[).,;:'"]+$/, ""); // trailing prose punctuation is not part of the path
+    if (raw.length === 0) continue;
+    let p = raw;
     if (p === "~" || p.startsWith("~/")) p = resolve(homedir(), p.slice(2));
     else if (!isAbsolute(p)) p = resolve(base, p);
-    targets.push(p);
+    out.push({ raw, resolved: p });
   }
-  return targets;
+  return out;
+}
+
+/** The @import paths a file names, resolved to absolute paths (existence not yet checked). */
+export function importTargets(filePath: string, content: string): string[] {
+  return importTargetsDetailed(filePath, content).map((t) => t.resolved);
 }
 
 /**

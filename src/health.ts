@@ -1,5 +1,8 @@
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, isAbsolute, join, parse, resolve } from "node:path";
 import { classifyRule, type DeterministicPolarity } from "./checks/classify.js";
 import { ruleFingerprint } from "./overrides.js";
+import { importTargetsDetailed } from "./parsers/imports.js";
 import type { Rule } from "./types.js";
 
 /**
@@ -31,7 +34,7 @@ import type { Rule } from "./types.js";
  *     flagging it as a defect would nag on every valid judgment call.
  */
 
-export type HealthFindingKind = "contradiction" | "duplicate";
+export type HealthFindingKind = "contradiction" | "duplicate" | "broken-import" | "missing-command" | "dead-path";
 
 export interface HealthRuleRef {
   title: string;
@@ -54,6 +57,9 @@ export interface HealthReport {
   findings: HealthFinding[];
   contradictions: number;
   duplicates: number;
+  brokenImports: number;
+  missingCommands: number;
+  deadPaths: number;
   /** How many rules were examined. */
   rulesExamined: number;
 }
@@ -202,13 +208,226 @@ export function findDuplicates(rules: Rule[]): HealthFinding[] {
   return findings;
 }
 
-export function runHealth(rules: Rule[]): HealthReport {
+// ---------------------------------------------------------------------------
+// Reference health: does the rules file point at things that actually exist?
+//
+// Three CERTAIN defects, same paranoid false-alarm bar as above — each would be
+// a false accusation against the user's own file if wrong:
+//   - broken-import   : an `@path` import that resolves to no real file. Claude
+//                       Code would try to import it and get nothing. Unambiguous.
+//   - missing-command : a rule saying `npm/pnpm/yarn/bun run <script>` where no
+//                       reachable package.json defines <script>. Only fired when
+//                       a package.json EXISTS to be sure against.
+//   - dead-path       : a backtick repo path the rule POINTS AT (has a slash and a
+//                       file extension) that does not exist — but never one the
+//                       rule FORBIDS ("never commit `config/secrets.env`"), never
+//                       a glob/URL, and never a build-output path.
+// ---------------------------------------------------------------------------
+
+/** Build-output / dependency dirs whose absence is normal — a rule referencing one is not a defect. */
+const GENERATED_DIR = /(^|\/)(node_modules|dist|build|coverage|\.next|out|target|\.turbo|vendor)(\/|$)/;
+
+/** The nearest git root at or above dir, else dir itself (bounds the package.json search). */
+function repoRootOf(dir: string): string {
+  const { root } = parse(dir);
+  let d = dir;
+  for (;;) {
+    if (existsSync(join(d, ".git"))) return d;
+    if (d === root) return dir;
+    const p = dirname(d);
+    if (p === d) return dir;
+    d = p;
+  }
+}
+
+/** Every `scripts` key from every package.json at/under the search dirs' chain up to the repo root. */
+function collectPackageScripts(cwd: string, ruleDirs: string[]): { found: boolean; scripts: Set<string> } {
+  const scripts = new Set<string>();
+  let found = false;
+  const root = repoRootOf(cwd);
+  const seen = new Set<string>();
+  const dirsToWalk = [cwd, ...ruleDirs];
+  for (const start of dirsToWalk) {
+    let d = start;
+    for (;;) {
+      const pkg = join(d, "package.json");
+      if (!seen.has(pkg)) {
+        seen.add(pkg);
+        try {
+          const parsed = JSON.parse(readFileSync(pkg, "utf-8")) as { scripts?: Record<string, unknown> };
+          found = true;
+          for (const k of Object.keys(parsed.scripts ?? {})) scripts.add(k);
+        } catch {
+          /* no/invalid package.json here */
+        }
+      }
+      if (d === root || d === parse(d).root) break;
+      const parent = dirname(d);
+      if (parent === d) break;
+      d = parent;
+    }
+  }
+  return { found, scripts };
+}
+
+const FORBID_WORD = /\b(never|don'?t|do not|avoid|must not|no longer|stop)\b/i;
+
+/** `yarn <x>` built-in subcommands — not user scripts, so a missing package.json entry is expected. */
+const YARN_BUILTINS = new Set(["install", "add", "remove", "upgrade", "up", "why", "init", "dlx", "run", "test", "start", "build", "info", "link", "unlink", "pack", "publish", "workspace", "workspaces", "config", "exec", "node", "set", "plugin", "cache"]);
+
+/** Backtick-quoted tokens in a rule's text, with the ~40 chars of lead-in before each (for forbid-context). */
+function backtickTokens(text: string): { token: string; lead: string }[] {
+  const out: { token: string; lead: string }[] = [];
+  const re = /`([^`]+)`/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    out.push({ token: m[1].trim(), lead: text.slice(Math.max(0, m.index - 48), m.index) });
+  }
+  return out;
+}
+
+function looksLikeRepoFilePath(token: string): boolean {
+  if (!token.includes("/")) return false; // bare filename (.env, main) — too ambiguous to flag
+  if (/\s/.test(token)) return false;
+  if (token.includes("://")) return false; // URL
+  if (token.includes("…") || token.includes("...")) return false; // a truncated example, not a real path
+  if (/[*?{}$<>]/.test(token)) return false; // glob / template / placeholder
+  if (token.startsWith("-")) return false; // a flag, not a path
+  // A domain-like first segment (dots, not a dotfile) means a host/URL fragment
+  // (hooks.slack.com/services, example.com/x), not a repo path. `.github/…` (a
+  // dotfile dir) is allowed because it starts with a dot.
+  const first = token.split("/")[0];
+  if (first.includes(".") && !first.startsWith(".")) return false;
+  if (!/\.[A-Za-z0-9]{1,8}(?:$|\/)/.test(token)) return false; // must carry a file extension
+  if (GENERATED_DIR.test(token)) return false; // build output: absence is normal
+  return true;
+}
+
+function refToFile(path: string, kind: string): HealthRuleRef {
+  const base = path.split(/[/\\]/).pop() ?? path;
+  return { title: `${kind} in ${base}`, source: "project", sourcePath: path };
+}
+
+/**
+ * Reference defects across the loaded rules. Needs the filesystem, so it takes
+ * cwd and the loaded rules (each carrying its sourcePath + text). Read-only.
+ */
+export function findReferenceIssues(cwd: string, rules: Rule[]): HealthFinding[] {
+  const findings: HealthFinding[] = [];
+
+  // Reference checks are about THIS project's rules files only. A global rule's
+  // paths/commands/imports describe the user's other projects or their machine
+  // setup (e.g. a global CLAUDE.md naming `data/ledger.db`); resolving those
+  // against this repo's cwd would be a false accusation in every project. So we
+  // scope to source === "project" throughout. Memory rules (id "memory:…") are
+  // also excluded: they are historical notes (dated filenames, example tokens),
+  // not a rules FILE whose links the user maintains — checking them is noise.
+  const projectRules = rules.filter((r) => r.source === "project" && !r.id.startsWith("memory:"));
+
+  // --- broken @imports: scanned per unique rules FILE (imports are a file feature) ---
+  const files = new Set<string>();
+  for (const r of projectRules) {
+    if (r.sourcePath) files.add(r.sourcePath);
+    for (const a of r.alsoSources ?? []) if (a.sourcePath) files.add(a.sourcePath);
+  }
+  const ruleDirs = [...files].map((f) => dirname(f));
+  for (const file of files) {
+    let content: string;
+    try {
+      content = readFileSync(file, "utf-8");
+    } catch {
+      continue;
+    }
+    for (const { raw, resolved } of importTargetsDetailed(file, content)) {
+      // Only treat a token that looks like a file reference as an import — an
+      // @mention or name@host is not. The resolver already required a path shape;
+      // here we fail ONLY on a path-shaped token whose target is absent.
+      if (existsSync(resolved)) continue;
+      // Ignore bare @words with no path separator and no extension (e.g. @team) —
+      // those are not import paths, so a missing target is not a broken import.
+      if (!raw.includes("/") && !/\.[A-Za-z0-9]{1,8}$/.test(raw)) continue;
+      findings.push({
+        kind: "broken-import",
+        severity: "warn",
+        subject: raw,
+        message: `\`@${raw}\` is imported but no file exists at that path — the agent imports nothing, so those rules never load. Fix the path or drop the @import.`,
+        rules: [refToFile(file, "@import")],
+      });
+    }
+  }
+
+  // --- missing commands + dead paths: scanned per rule (needs the rule's text) ---
+  const { found: anyPkg, scripts } = collectPackageScripts(cwd, ruleDirs);
+  const seenCmd = new Set<string>();
+  const seenPath = new Set<string>();
+  const brokenImportPaths = new Set(findings.map((f) => f.subject));
+
+  for (const rule of projectRules) {
+    const text = `${rule.title}\n${rule.text}`;
+
+    // missing npm/pnpm/yarn/bun scripts
+    if (anyPkg) {
+      const re = /\b(?:npm|pnpm|bun)\s+run\s+([\w:-]+)|\byarn\s+(?:run\s+)?([\w:-]+)/g;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(text)) !== null) {
+        const script = m[1] ?? m[2];
+        if (!script) continue;
+        // `yarn <x>` without `run` may be a built-in subcommand, not a user script —
+        // don't flag those. (Only applies to the bare-yarn branch, m[2].)
+        if (m[2] && YARN_BUILTINS.has(m[2])) continue;
+        if (scripts.has(script)) continue;
+        const key = `${rule.id}\u0000${script}`;
+        if (seenCmd.has(key)) continue;
+        seenCmd.add(key);
+        findings.push({
+          kind: "missing-command",
+          severity: "warn",
+          subject: script,
+          message: `This rule says to run \`${script}\`, but no package.json in scope defines that script — the command can't be run as written. Add the script or fix the name.`,
+          rules: [refOf(rule)],
+        });
+      }
+    }
+
+    // dead repo paths the rule points at
+    for (const { token, lead } of backtickTokens(text)) {
+      if (!looksLikeRepoFilePath(token)) continue;
+      if (FORBID_WORD.test(lead)) continue; // "never commit `x`" — a forbid, not a dangling pointer
+      if (brokenImportPaths.has(token)) continue; // already reported as a broken import
+      // Resolve against the rule's own file dir first, then cwd.
+      const baseDir = rule.sourcePath ? dirname(rule.sourcePath) : cwd;
+      const candidates = isAbsolute(token) ? [token] : [resolve(baseDir, token), resolve(cwd, token)];
+      if (candidates.some((c) => existsSync(c))) continue;
+      const key = `${rule.id}\u0000${token}`;
+      if (seenPath.has(key)) continue;
+      seenPath.add(key);
+      findings.push({
+        kind: "dead-path",
+        severity: "warn",
+        subject: token,
+        message: `This rule points at \`${token}\`, but no such file exists here — a reader following the rule hits a dead link. Update the path or remove the reference.`,
+        rules: [refOf(rule)],
+      });
+    }
+  }
+
+  return findings;
+}
+
+export function runHealth(rules: Rule[], opts?: { cwd?: string }): HealthReport {
   const contradictions = findContradictions(rules);
   const duplicates = findDuplicates(rules);
+  const refs = opts?.cwd ? findReferenceIssues(opts.cwd, rules) : [];
+  const brokenImports = refs.filter((f) => f.kind === "broken-import");
+  const missingCommands = refs.filter((f) => f.kind === "missing-command");
+  const deadPaths = refs.filter((f) => f.kind === "dead-path");
   return {
-    findings: [...contradictions, ...duplicates],
+    findings: [...contradictions, ...brokenImports, ...missingCommands, ...deadPaths, ...duplicates],
     contradictions: contradictions.length,
     duplicates: duplicates.length,
+    brokenImports: brokenImports.length,
+    missingCommands: missingCommands.length,
+    deadPaths: deadPaths.length,
     rulesExamined: rules.length,
   };
 }
@@ -231,29 +450,31 @@ export function renderHealth(report: HealthReport, md = false): string {
   out.push(md ? "# RuleReceipt — rules health" : "RuleReceipt · rules health  (no session needed)");
   out.push("");
   if (report.findings.length === 0) {
-    out.push(`No contradictions or duplicate rules found across ${report.rulesExamined} rule${report.rulesExamined === 1 ? "" : "s"}.`);
+    out.push(`No contradictions, broken references or duplicate rules found across ${report.rulesExamined} rule${report.rulesExamined === 1 ? "" : "s"}.`);
     out.push("");
-    out.push("This checks the rules against each other (do two rules conflict, is one pasted twice).");
+    out.push("This checks the rules against each other (conflicts, duplicates) and against your");
+    out.push("repo (broken @imports, missing npm scripts, dead file paths).");
     out.push("For load/precedence/checkability, run:  rulereceipt audit");
     return out.join("\n");
   }
 
-  if (report.contradictions > 0) {
-    out.push(H(`Contradictions (${report.contradictions})`));
-    for (const f of report.findings.filter((x) => x.kind === "contradiction")) {
+  const section = (heading: string, kind: HealthFindingKind) => {
+    const group = report.findings.filter((x) => x.kind === kind);
+    if (group.length === 0) return;
+    out.push(H(`${heading} (${group.length})`));
+    for (const f of group) {
       out.push(`  !  ${f.message}`);
       for (const r of f.rules) out.push(`       - ${whereRef(r)}`);
     }
     out.push("");
-  }
-  if (report.duplicates > 0) {
-    out.push(H(`Duplicate rules (${report.duplicates})`));
-    for (const f of report.findings.filter((x) => x.kind === "duplicate")) {
-      out.push(`  !  ${f.message}`);
-      for (const r of f.rules) out.push(`       - ${whereRef(r)}`);
-    }
-    out.push("");
-  }
+  };
+
+  section("Contradictions", "contradiction");
+  section("Broken @imports", "broken-import");
+  section("Missing commands", "missing-command");
+  section("Dead file paths", "dead-path");
+  section("Duplicate rules", "duplicate");
+
   out.push("These are advisory. For load/precedence/checkability, run:  rulereceipt audit");
   return out.join("\n");
 }

@@ -1462,13 +1462,13 @@ program
 program
   .command("health")
   .description(
-    "Lint your rules AGAINST EACH OTHER — NO session needed. Finds contradictions (the same command/branch/path required by one rule and forbidden by another, so no session can satisfy both) and duplicate rules (the same rule pasted twice, or copied from global into project). Deterministic and low-false-alarm by design: it only reports conflicts it is certain about. Separate from `audit` (does a rule load, is it checkable) and `check` (judges a session). Advisory: exits 0 unless you pass --strict."
+    "Lint your rules files — NO session needed. Finds contradictions (the same command/branch/path required by one rule and forbidden by another), duplicate rules (pasted twice or copied from global into project), and broken references to your repo: broken @imports (an @path with no file), missing commands (a rule says `npm run X` but no package.json defines X), and dead file paths (a rule points at a repo file that doesn't exist — but never one it forbids). Deterministic and low-false-alarm by design: only what it is certain about. Separate from `audit` (does a rule load, is it checkable) and `check` (judges a session). Advisory: exits 0 unless you pass --strict."
   )
   .option("--markdown", "output as markdown, for a report you can send")
   .option("--json", "output machine-readable JSON (findings + counts)")
   .option("--strict", "exit 1 when any contradiction or duplicate is found (for CI); default exits 0")
   .action((opts) => {
-    const report = runHealth(loadRules(process.cwd()));
+    const report = runHealth(loadRules(process.cwd()), { cwd: process.cwd() });
     if (opts.json) {
       console.log(JSON.stringify(report, null, 2));
     } else {
