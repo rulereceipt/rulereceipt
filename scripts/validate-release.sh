@@ -235,6 +235,17 @@ check "check --sarif: exit code unchanged (1 on a broken rule)" '[ "$(rc "$PB" c
 check "scan --sarif: valid 2.1.0 with a secret error result"    'out "$PSEC" scan --sarif | node -e "let s=\"\";process.stdin.on(\"data\",d=>s+=d).on(\"end\",()=>{const j=JSON.parse(s);const r=j.runs[0].results;process.exit(j.version===\"2.1.0\"&&r.some(x=>x.ruleId===\"secret-in-rules\"&&x.level===\"error\")?0:1)})"'
 check "scan --sarif: never prints the raw secret value"         '! out "$PSEC" scan --sarif | grep -q -- "-a1b2c3d4e5f6g7h8i9j0"'
 
+echo "== --hooks: enforce on other agents (feature 15; honest where supported) =="
+# $PB bans push to main; s.jsonl pushed to main → a forbid rule the plan can enforce.
+HK="$(out "$PB" check --hooks --transcript s.jsonl)"
+check "--hooks: Copilot deny for a push-forbid rule"    'echo "$HK" | grep -qF "deny-tool '"'"'shell(git push)'"'"'"'
+check "--hooks: names Codex/Gemini/Cursor honestly"     'echo "$HK" | grep -qF "Codex, Gemini CLI, Cursor"'
+check "--hooks: steers other agents to the git guard"   'echo "$HK" | grep -qF "rulereceipt protect --git"'
+# Must NOT fabricate a block for the agents that do not reliably support one.
+# Honest PROSE naming the mechanism is fine; a fabricated Gemini DENY SYNTAX is not.
+check "--hooks: no fabricated Gemini deny syntax"        '! echo "$HK" | grep -qF "run_shell_command("'
+check "--hooks: no fabricated Codex --deny command"      '! echo "$HK" | grep -qiE "codex .*(deny|--deny)"'
+
 echo "== doctor --capabilities (capability matrix) =="
 check "doctor --capabilities: lists claude-code"        'out "$PB" doctor --capabilities | grep -qi "claude-code"'
 check "doctor --capabilities: codex shown supported"    'out "$PB" doctor --capabilities | grep -qi "codex" && out "$PB" doctor --capabilities | grep -Ei "codex +supported"'

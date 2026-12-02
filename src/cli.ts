@@ -60,6 +60,7 @@ import { applyVisibility } from "./visibility.js";
 import { teamPlanNote } from "./teamPlan.js";
 import { activateLicense } from "./license/activate.js";
 import { buildHookPlan, renderHookPlan } from "./hookGen.js";
+import { buildAgentEnforcement, renderAgentEnforcement } from "./agentEnforce.js";
 import { gateOffer, hookIsInstalled } from "./report/gateOffer.js";
 import { generateHtmlReport } from "./report/generateHtmlReport.js";
 import { buildTimeline, renderTimelineHtml } from "./timeline.js";
@@ -643,8 +644,14 @@ async function runCheck(opts: CheckOptions) {
     // broke or were unclear. Opt-in (keeps default output clean); never writes
     // settings; built on blockHintFor so it never overclaims a block.
     if (hooks) {
-      const hookLines = renderHookPlan(buildHookPlan(rules, results));
+      const plan = buildHookPlan(rules, results);
+      const hookLines = renderHookPlan(plan);
       if (hookLines.length) console.log(`\n${hookLines.join("\n")}`);
+      // Feature 15: the same plan, enforced on the OTHER agents RuleReceipt reads
+      // — Copilot CLI's real --deny-tool where it maps, and the honest agent-
+      // agnostic git guard + CI for Codex/Gemini/Cursor. Never overclaims a block.
+      const agentLines = renderAgentEnforcement(buildAgentEnforcement(plan));
+      if (agentLines.length) console.log(agentLines.join("\n"));
     }
     // Name the tool when it is not the default Claude Code, so a Codex run is
     // not silently reported as if it were a Claude session.
