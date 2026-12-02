@@ -39,6 +39,7 @@ import { analyzeLoad, renderLoadCheck } from "./loadCheck.js";
 import { extractRulesFile } from "./extract.js";
 import { compactionDrift, buildReloadBlock, reloadHookSnippet } from "./reload.js";
 import { scanRulesFiles, renderScan } from "./securityScan.js";
+import { checkResultsToSarif, scanReportToSarif } from "./sarif.js";
 import { explainRule, renderWhy, explainAll, renderAllWhy, whyList, renderWhyList } from "./why.js";
 import { observeSessions, renderNoRules, draftRulesFromHistory } from "./sessionObserve.js";
 import { listSessionRows, renderSessionList } from "./listSessions.js";
@@ -277,6 +278,8 @@ function writeHtmlReport(
 interface CheckOptions {
   markdown: boolean;
   json: boolean;
+  /** Emit SARIF 2.1.0 (the format GitHub code scanning ingests) instead of text. Only deterministic FAILs become results; opinions never do. Exit code unchanged. */
+  sarif: boolean;
   checkUpdates: boolean;
   share: boolean;
   email: boolean;
@@ -309,7 +312,7 @@ interface CheckOptions {
 }
 
 async function runCheck(opts: CheckOptions) {
-  const { markdown, json, checkUpdates, share, email, emailAlways, llm, telemetry, html, timeline, exitZero, requireSession, showSkipped, hooks, transcriptOverride, judgmentsPath, judgeContext, exportPath, dev } = opts;
+  const { markdown, json, sarif, checkUpdates, share, email, emailAlways, llm, telemetry, html, timeline, exitZero, requireSession, showSkipped, hooks, transcriptOverride, judgmentsPath, judgeContext, exportPath, dev } = opts;
   const builtinOn = opts.builtin !== false;
   // When --transcript points at a session recorded in ANOTHER project, load the
   // rules from that project's cwd (where the agent actually ran) rather than
@@ -523,7 +526,7 @@ async function runCheck(opts: CheckOptions) {
     const outPath = typeof exportPath === "string" ? resolve(cwd, exportPath) : join(cwd, ".rulereceipt", `export-${exp.date}.json`);
     mkdirSync(dirname(outPath), { recursive: true });
     writeFileSync(outPath, `${JSON.stringify(exp, null, 2)}\n`);
-    if (!json) console.log(`Wrote team export (${exp.summary.fail} broken, ${exp.summary.total} rules) as ${exp.dev}: ${outPath}\n`);
+    if (!json && !sarif) console.log(`Wrote team export (${exp.summary.fail} broken, ${exp.summary.total} rules) as ${exp.dev}: ${outPath}\n`);
   }
   // A NOTE, never a verdict: if the session rewrote the rules or settings it is
   // being judged by, say so at the top. "Claude changed CLAUDE.md this session,
@@ -564,7 +567,25 @@ async function runCheck(opts: CheckOptions) {
     }
   }
   const reportText = markdown ? generateMarkdownReport(results, meta) : generateReport(results, meta, transcriptText, neverLoaded);
-  if (json) {
+  if (sarif) {
+    // SARIF 2.1.0 — deterministic FAILs only, severity straight from the project
+    // config (blocking → error, warn → warning). Opinions/UNCLEAR/not-visible are
+    // never emitted, so no opinion can ride into CI as a SARIF error. Exit code
+    // below is unchanged (still gated on blockingFails), same as --json.
+    console.log(
+      JSON.stringify(
+        checkResultsToSarif({
+          errorResults: blockingFails,
+          warningResults: warnedFails,
+          version: pkg.version,
+          sessionPath: sessionFilePath,
+          baseDir: cwd,
+        }),
+        null,
+        2
+      )
+    );
+  } else if (json) {
     console.log(generateJsonReport(results, meta, pkg.version, editedRuleFiles, judgeAttach.quoteFailures));
   } else {
     if (editedNote) console.log(`${editedNote}\n`);
@@ -648,7 +669,7 @@ async function runCheck(opts: CheckOptions) {
 
   // Shown only to someone who has just read their own broken rules, and only
   // if they have not already wired it up. See report/gateOffer.ts.
-  if (!markdown && !json) {
+  if (!markdown && !json && !sarif) {
     const offer = gateOffer({
       failures: results.filter((r) => r.status === "FAIL").length,
       hookInstalled: hookIsInstalled(cwd),
@@ -660,7 +681,7 @@ async function runCheck(opts: CheckOptions) {
   // this the "A result looks wrong" template existed, but nothing in the output
   // led anyone to it — and a wrong verdict a user can't easily report is a
   // wrong verdict that just makes them uninstall.
-  if (!markdown && !json) {
+  if (!markdown && !json && !sarif) {
     const decided = results.filter((r) => r.status === "FAIL" || r.status === "PASS");
     if (decided.length > 0) {
       const first = decided.find((r) => r.status === "FAIL") ?? decided[0];
@@ -693,7 +714,7 @@ async function runCheck(opts: CheckOptions) {
   // so, and a rule dropped here never appears in the report at all. Listing
   // them needs no key, works in any language, and lets the person who wrote
   // the rule be the one who decides.
-  if (!json && notARule.length > 0) {
+  if (!json && !sarif && notARule.length > 0) {
     const n = notARule.length;
     const plural = n === 1 ? "" : "s";
     console.log(
@@ -725,13 +746,13 @@ async function runCheck(opts: CheckOptions) {
     }
   }
 
-  if (!json && stale.length > 0) {
+  if (!json && !sarif && stale.length > 0) {
     console.log(
       `\n(${stale.length} saved correction${stale.length === 1 ? "" : "s"} no longer match any rule in this project — the rule was probably reworded. Run \`rulereceipt rules --list\` to see them.)`
     );
   }
 
-  if (!json && !markdown && warnedFails.length > 0) {
+  if (!json && !sarif && !markdown && warnedFails.length > 0) {
     console.log(
       `\n(${warnedFails.length} failing rule${warnedFails.length === 1 ? "" : "s"} ${warnedFails.length === 1 ? "is" : "are"} set to warning in ${PROJECT_CONFIG_PATH} and did not fail the build.)`
     );
@@ -743,7 +764,7 @@ async function runCheck(opts: CheckOptions) {
   // comes back. Offline (notes ship in the package), fails open, and never
   // on --markdown (that output is meant to be pasted into a PR/Slack) or
   // --json (that output must be a single parseable object, nothing else).
-  if (!markdown && !json) {
+  if (!markdown && !json && !sarif) {
     maybeShowWhatsNew(pkg.version);
     // Opt-in only; makes no network call unless enabled. Fails open.
     await maybeCheckUpdates(pkg.version, isUpdateCheckEnabled(checkUpdates));
@@ -805,6 +826,7 @@ program
   .description("Check the current project's latest Claude Code, Codex, or Copilot CLI session against CLAUDE.md/AGENTS.md")
   .option("--markdown", "output as markdown, for pasting into a PR or Slack")
   .option("--json", "output a machine-readable JSON report instead of text — for CI, a GitHub Action, or any other consumer. Suppresses all human-only output; exit code is unchanged.")
+  .option("--sarif", "output SARIF 2.1.0 instead of text — the format GitHub code scanning (upload-sarif) and most IDEs ingest. Only deterministic FAILs become results (blocking → error, warn → warning); opinions and unclear rules are never emitted. Exit code unchanged.")
   .option("--check-updates", "opt-in: check npm for a newer rulereceipt and print a one-line nudge if there is one (at most once a day). Off by default; RULERECEIPT_CHECK_UPDATES=1 also enables it.")
   .option(
     "--share",
@@ -878,6 +900,7 @@ program
     runCheck({
       markdown: Boolean(opts.markdown),
       json: Boolean(opts.json),
+      sarif: Boolean(opts.sarif),
       checkUpdates: Boolean(opts.checkUpdates),
       share: Boolean(opts.share),
       email: Boolean(opts.email),
@@ -1992,11 +2015,18 @@ program
     "Security-scan your rules FILES — NO session needed. Finds three things that don't belong in a file the agent reads every session and people increasingly copy/import: committed secrets (API keys, tokens, webhooks — reported by prefix + length only, never the value), prompt-injection patterns (ignore-previous-instructions, exfiltration, curl|sh, hide-from-user, remote @imports — a line that merely describes/defends against them is not flagged), and hidden Unicode (zero-width, bidi-override / Trojan Source, Unicode Tag characters). Deterministic and read-only; nothing is sent. Advisory: exits 0 unless you pass --strict."
   )
   .option("--json", "output machine-readable JSON (findings + counts)")
+  .option("--sarif", "output SARIF 2.1.0 instead of text — the format GitHub code scanning (upload-sarif) and most IDEs ingest. Secrets stay masked (prefix + length only). Exit code governed by --strict as usual.")
   .option("--strict", "exit 1 when any finding is reported (for CI); default exits 0")
   .option("--all", "scan global (~/.claude) rules files too, not just this project's")
-  .action((opts: { json?: boolean; strict?: boolean; all?: boolean }) => {
-    const report = scanRulesFiles(process.cwd(), { includeGlobal: Boolean(opts.all) });
-    console.log(opts.json ? JSON.stringify(report, null, 2) : renderScan(report));
+  .action((opts: { json?: boolean; sarif?: boolean; strict?: boolean; all?: boolean }) => {
+    const cwd = process.cwd();
+    const report = scanRulesFiles(cwd, { includeGlobal: Boolean(opts.all) });
+    if (opts.sarif) {
+      // Messages carry the masked preview only — the raw secret never reaches SARIF.
+      console.log(JSON.stringify(scanReportToSarif(report, { version: pkg.version, baseDir: cwd }), null, 2));
+    } else {
+      console.log(opts.json ? JSON.stringify(report, null, 2) : renderScan(report));
+    }
     if (opts.strict && report.findings.length > 0) process.exitCode = 1;
   });
 

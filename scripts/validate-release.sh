@@ -222,6 +222,19 @@ check "scan: flags hidden unicode (U+200B)"             'out "$PSEC" scan | grep
 check "scan --strict: exits 1 on a finding"             '[ "$(rc "$PSEC" scan --strict)" = "1" ]'
 check "scan --json: valid JSON with counts"             'out "$PSEC" scan --json | node -e "let s=\"\";process.stdin.on(\"data\",d=>s+=d).on(\"end\",()=>{const j=JSON.parse(s);process.exit(j.secrets>=1&&j.hiddenUnicode>=1?0:1)})"'
 
+echo "== SARIF 2.1.0 output (check + scan; GitHub code scanning) =="
+# check --sarif: a real FAIL (push to main, rule in $PB) becomes one error result,
+# ruleId rule-not-followed, with the driver descriptor listed. Valid 2.1.0.
+check "check --sarif: FAIL → one error result (valid 2.1.0)"    'out "$PB" check --sarif --transcript s.jsonl | node -e "let s=\"\";process.stdin.on(\"data\",d=>s+=d).on(\"end\",()=>{const j=JSON.parse(s);const r=j.runs[0].results;process.exit(j.version===\"2.1.0\"&&j.runs[0].tool.driver.name===\"RuleReceipt\"&&r.length===1&&r[0].level===\"error\"&&r[0].ruleId===\"rule-not-followed\"&&j.runs[0].tool.driver.rules.some(d=>d.id===\"rule-not-followed\")?0:1)})"'
+# The whole of stdout must be one parseable object — no human footer may leak.
+check "check --sarif: output is a single parseable object"      'out "$PB" check --sarif --transcript s.jsonl | node -e "let s=\"\";process.stdin.on(\"data\",d=>s+=d).on(\"end\",()=>{JSON.parse(s);process.exit(0)})"'
+# Opinions/PASS/UNCLEAR never emit: a clean session → zero results, exit 0.
+check "check --sarif: clean session → zero results"             'out "$PB" check --sarif --transcript clean.jsonl | node -e "let s=\"\";process.stdin.on(\"data\",d=>s+=d).on(\"end\",()=>{const j=JSON.parse(s);process.exit(j.runs[0].results.length===0&&j.runs[0].tool.driver.rules.length===0?0:1)})"'
+check "check --sarif: exit code unchanged (1 on a broken rule)" '[ "$(rc "$PB" check --sarif --transcript s.jsonl)" = "1" ]'
+# scan --sarif: findings map through, secret stays masked (never the raw value).
+check "scan --sarif: valid 2.1.0 with a secret error result"    'out "$PSEC" scan --sarif | node -e "let s=\"\";process.stdin.on(\"data\",d=>s+=d).on(\"end\",()=>{const j=JSON.parse(s);const r=j.runs[0].results;process.exit(j.version===\"2.1.0\"&&r.some(x=>x.ruleId===\"secret-in-rules\"&&x.level===\"error\")?0:1)})"'
+check "scan --sarif: never prints the raw secret value"         '! out "$PSEC" scan --sarif | grep -q -- "-a1b2c3d4e5f6g7h8i9j0"'
+
 echo "== doctor --capabilities (capability matrix) =="
 check "doctor --capabilities: lists claude-code"        'out "$PB" doctor --capabilities | grep -qi "claude-code"'
 check "doctor --capabilities: codex shown supported"    'out "$PB" doctor --capabilities | grep -qi "codex" && out "$PB" doctor --capabilities | grep -Ei "codex +supported"'
