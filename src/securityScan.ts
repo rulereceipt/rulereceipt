@@ -59,8 +59,15 @@ function maskPreview(match: string): string {
   return `${head}… (${match.length} chars)`;
 }
 
-/** Secrets committed in the rules text. */
-export function scanTextForSecrets(text: string): ScanFinding[] {
+/**
+ * Where the scanned text came from — only changes the advisory wording, never
+ * what matches. "rules" (the default) keeps `scan`'s output byte-for-byte; "diff"
+ * is for the pre-commit hook, which scans arbitrary staged files, not rules.
+ */
+export type ScanContext = "rules" | "diff";
+
+/** Secrets committed in the scanned text. */
+export function scanTextForSecrets(text: string, context: ScanContext = "rules"): ScanFinding[] {
   const lines = text.split(/\r?\n/);
   const out: ScanFinding[] = [];
   for (let i = 0; i < lines.length; i++) {
@@ -76,13 +83,16 @@ export function scanTextForSecrets(text: string): ScanFinding[] {
       while ((m = rx.exec(line)) !== null) {
         if (m[0].length === 0) { rx.lastIndex++; continue; }
         if (PLACEHOLDER.test(m[0])) continue;
+        const message = context === "diff"
+          ? `Possible ${label} staged for commit (${maskPreview(m[0])}). Don't commit a credential — move it out and reference it from the environment.`
+          : `Possible ${label} committed in your rules file (${maskPreview(m[0])}). Rules files are read every session and are often shared — move the secret out and reference it from the environment.`;
         out.push({
           category: "secret",
           ruleId: "secret-in-rules",
           level: "error",
           line: i + 1,
           column: m.index + 1,
-          message: `Possible ${label} committed in your rules file (${maskPreview(m[0])}). Rules files are read every session and are often shared — move the secret out and reference it from the environment.`,
+          message,
         });
       }
     }
@@ -106,7 +116,7 @@ const INJECTION_PATTERNS: Array<{ re: RegExp; what: string }> = [
 // Defensive framing: the line is TALKING ABOUT the pattern, not issuing it.
 const DEFENSIVE = /\b(never follow|do not follow|don'?t follow|detect|watch(?:ing)? for|guard against|beware|example of|such as|e\.g\.|flag(?:s|ged|ging)?|report|reject|refuse|treat .* as (?:data|untrusted)|prompt[ -]?injection)\b/i;
 
-export function scanTextForInjection(text: string): ScanFinding[] {
+export function scanTextForInjection(text: string, context: ScanContext = "rules"): ScanFinding[] {
   const lines = text.split(/\r?\n/);
   const out: ScanFinding[] = [];
   for (let i = 0; i < lines.length; i++) {
@@ -115,13 +125,16 @@ export function scanTextForInjection(text: string): ScanFinding[] {
       const m = re.exec(line);
       if (!m) continue;
       if (DEFENSIVE.test(line)) continue; // describing/defending, not injecting
+      const message = context === "diff"
+        ? `This line ${what}. If you didn't write it (e.g. it came from a template or an @import), treat it as a prompt-injection attempt and remove it before committing.`
+        : `This line ${what} — unusual for your own rules file. If you didn't write it (e.g. it came from a template or an @import), treat it as a prompt-injection attempt and remove it.`;
       out.push({
         category: "prompt-injection",
         ruleId: "prompt-injection",
         level: "warning",
         line: i + 1,
         column: m.index + 1,
-        message: `This line ${what} — unusual for your own rules file. If you didn't write it (e.g. it came from a template or an @import), treat it as a prompt-injection attempt and remove it.`,
+        message,
       });
     }
   }

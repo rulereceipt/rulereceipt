@@ -47,7 +47,9 @@ import { runSelfTestChecks, renderSelfTest } from "./selftest.js";
 import { planProtect, applyProtect, undoProtect, PROTECT_HOOK_SNIPPET } from "./protect.js";
 import { replayGuard, renderReplay } from "./replay.js";
 import { planGitProtect, applyGitProtect, undoGitProtect, evaluateGitPush, PRE_PUSH_SCRIPT } from "./gitProtect.js";
+import { planGitPrecommit, applyGitPrecommit, undoGitPrecommit, evaluatePrecommitDiff, PRE_COMMIT_SCRIPT } from "./gitPrecommit.js";
 const GIT_GUARD_LINE = "rulereceipt git-guard || exit 1";
+const GIT_PRECOMMIT_LINE = "rulereceipt git-precommit || exit 1";
 import { capabilityReport, renderCapabilities } from "./capabilities.js";
 import { cardSvg, renderCardShare, type CardData } from "./card.js";
 import { createInterface } from "node:readline";
@@ -1309,6 +1311,29 @@ program
   });
 
 program
+  .command("git-precommit")
+  .description(
+    "run as a git pre-commit hook — refuse a commit that stages a secret or a hidden Unicode character (runs the deterministic content scanners on the staged diff). Installed by `protect --precommit`. Override one commit with `git commit --no-verify`."
+  )
+  .action(async () => {
+    const cwd = process.cwd();
+    const res = spawnSync(
+      "git",
+      ["diff", "--cached", "--unified=0", "--no-color", "--diff-filter=ACMR"],
+      { cwd, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 }
+    );
+    if (res.status !== 0 || typeof res.stdout !== "string") {
+      // Can't read the staged diff (not a repo, git missing) — fail OPEN, never
+      // block a commit on our own error.
+      console.error("RuleReceipt pre-commit: could not read the staged diff — commit allowed.");
+      return;
+    }
+    const { block, messages } = evaluatePrecommitDiff(res.stdout);
+    for (const m of messages) console.error(m);
+    if (block) process.exitCode = 1;
+  });
+
+program
   .command("accuracy")
   .description(
     "Replay every reported-wrong case you saved with `wrong --save` through the CURRENT build, and show — per check — how many we've since fixed vs still get wrong. The field-sourced counterpart to the frozen fa-corpus. Local only; reads .rulereceipt/fixtures/, sends nothing."
@@ -1832,14 +1857,53 @@ program
   )
   .option("--undo", "remove what protect added, restoring .claude/settings.json byte-for-byte")
   .option("--git", "install a git pre-push hook that refuses a push breaking a branch rule (catches pushes made outside Claude Code); --git --undo removes it")
+  .option("--precommit", "install a git pre-commit hook that refuses a commit staging a secret or hidden Unicode character (runs the deterministic scanners on the staged diff); --precommit --undo removes it")
   .option("--replay", "shadow: run the current guard + rules against your recent sessions and show what it WOULD have blocked — changes nothing")
   .option("--project", "install into this project's .claude/settings.json instead of user-level ~/.claude (the agent working here can edit a project file to disable its own guard — user-level is the default for that reason)")
   .option("--yes", "skip the confirmation prompt (for scripts)")
-  .action(async (opts: { undo?: boolean; git?: boolean; replay?: boolean; project?: boolean; yes?: boolean }) => {
+  .action(async (opts: { undo?: boolean; git?: boolean; precommit?: boolean; replay?: boolean; project?: boolean; yes?: boolean }) => {
     const cwd = process.cwd();
     const scope = opts.project ? "project" : "user";
     if (opts.replay) {
       console.log(renderReplay(replayGuard(cwd)));
+      return;
+    }
+    if (opts.precommit) {
+      if (opts.undo) {
+        const r = undoGitPrecommit(cwd);
+        console.log(r.message);
+        if (!r.ok) process.exitCode = 1;
+        return;
+      }
+      const pplan = planGitPrecommit(cwd);
+      if (pplan.notAGitRepo) {
+        console.log("No .git here — run this inside a git repository. (git init first, if you meant to.)");
+        process.exitCode = 1;
+        return;
+      }
+      if (pplan.foreignHook) {
+        console.log(`A pre-commit hook already exists at ${pplan.hookPath} that RuleReceipt did not write.`);
+        console.log("protect will NOT overwrite it. To enable the guard, add this line to that hook:\n");
+        console.log(`    ${GIT_PRECOMMIT_LINE}`);
+        process.exitCode = 1;
+        return;
+      }
+      if (pplan.alreadyProtected) {
+        console.log(`Already protected — the RuleReceipt pre-commit hook is in ${pplan.hookPath}. Nothing to add.`);
+        return;
+      }
+      console.log(`protect --precommit will write ${pplan.hookPath}:\n`);
+      console.log(PRE_COMMIT_SCRIPT.split("\n").map((l) => `    ${l}`).join("\n"));
+      console.log("It blocks only a commit that stages a secret or a hidden Unicode character; injection phrases are warned, not blocked. Override one commit with `git commit --no-verify`. Undo: rulereceipt protect --precommit --undo");
+      if (!opts.yes) {
+        const ok = await confirmYesNo("\nInstall this pre-commit hook? [y/N] ");
+        if (!ok) {
+          console.log("No changes made.");
+          return;
+        }
+      }
+      applyGitPrecommit(cwd, pplan);
+      console.log(`\nDone — wrote ${pplan.hookPath}. It runs on every \`git commit\` from this repo.`);
       return;
     }
     if (opts.git) {
