@@ -315,6 +315,23 @@ check "check --diff: a doc-file mention is NOT flagged (exit 0)"    '[ "$(rc "$P
 ( cd "$PDF" && git reset -q NOTES.md && rm -f NOTES.md )
 check "check --diff: clean tree says no diff violations"           'out "$PDF" check --transcript s.jsonl --diff | grep -qiE "no content-rule violations"'
 
+echo "== learn (suggest rules from in-session corrections) =="
+PLN="$(newproj pln '## Rules\nNever hardcode the `zorble` token.\n')"
+juser(){ printf '{"type":"user","message":{"role":"user","content":%s}}\n' "$(node -p 'JSON.stringify(process.argv[1])' "$1")"; }
+# frobnicate = a nonsense token no real rule (local or global) can cover → always
+# a novel suggestion; zorble IS covered by the local rule → must be filtered; the
+# "for now" line is a one-off → must be skipped. Net: exactly one suggestion.
+{ juser 'From now on always run frobnicate before every deploy.'; juser 'never hardcode the zorble token'; juser 'skip the frobnicate step for now'; } > "$PLN/s.jsonl"
+juser 'add a login page' > "$PLN/clean.jsonl"
+LN_OUT="$(out "$PLN" learn --transcript s.jsonl)"
+check "learn: suggests a novel standing correction"              'echo "$LN_OUT" | grep -qi frobnicate'
+check "learn: filters a correction a rule already covers"        '! echo "$LN_OUT" | grep -qi zorble'
+check "learn: net exactly one suggestion (covered + one-off out)" 'echo "$LN_OUT" | grep -qiE "1 possible rule"'
+check "learn --json: one suggestion, names the novel correction" 'out "$PLN" learn --transcript s.jsonl --json | node -e "let s=\"\";process.stdin.on(\"data\",d=>s+=d).on(\"end\",()=>{const j=JSON.parse(s);process.exit(j.suggestions.length===1 && /frobnicate/i.test(j.suggestions[0].suggestion)?0:1)})"'
+check "learn: no corrections says nothing to suggest"            'out "$PLN" learn --transcript clean.jsonl | grep -qi "nothing to suggest"'
+check "learn: advisory — exits 0 even with suggestions"          '[ "$(rc "$PLN" learn --transcript s.jsonl)" = "0" ]'
+check "learn: writes no file (advisory only)"                    '(cd "$PLN" && "$RR" learn --transcript s.jsonl >/dev/null 2>&1); [ ! -d "$PLN/.rulereceipt" ]'
+
 echo "== large session + rules-scan bounds (must not hang) =="
 # A session larger than the byte budget must be READ SHORT and SAID so — never a
 # hang, and never a clean verdict silently covering the unread tail. Tiny budget

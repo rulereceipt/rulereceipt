@@ -49,6 +49,7 @@ import { replayGuard, renderReplay } from "./replay.js";
 import { planGitProtect, applyGitProtect, undoGitProtect, evaluateGitPush, PRE_PUSH_SCRIPT } from "./gitProtect.js";
 import { planGitPrecommit, applyGitPrecommit, undoGitPrecommit, evaluatePrecommitDiff, PRE_COMMIT_SCRIPT, parseAddedLines } from "./gitPrecommit.js";
 import { diffContentViolations } from "./checks/diffContent.js";
+import { suggestRulesFromCorrections, renderLearn } from "./learn.js";
 const GIT_GUARD_LINE = "rulereceipt git-guard || exit 1";
 const GIT_PRECOMMIT_LINE = "rulereceipt git-precommit || exit 1";
 import { capabilityReport, renderCapabilities } from "./capabilities.js";
@@ -2233,6 +2234,35 @@ program
     console.log("then start a new session so the hook loads:");
     console.log("");
     console.log(reloadHookSnippet().split("\n").map((l) => `  ${l}`).join("\n"));
+  });
+
+program
+  .command("learn")
+  .description(
+    "Suggest rules from how you corrected the agent this session. Scans the latest (or --transcript) session for STANDING corrections you gave — \"always …\", \"never …\", \"stop doing …\", \"from now on …\" — and prints paste-ready rule text for the ones that aren't already a rule. A preference you keep repeating becomes a candidate rule instead of a recurring fight. Advisory only: it NEVER writes a file, is never a verdict, and never affects an exit code. One-off instructions (\"… for now\") and questions are skipped."
+  )
+  .option("--transcript <path>", "analyze a specific session file")
+  .option("--json", "output machine-readable JSON")
+  .action((opts: { transcript?: string; json?: boolean }) => {
+    const cwd = process.cwd();
+    const rules = loadRules(cwd);
+    const latest = opts.transcript ? null : findLatestSession(cwd);
+    const file = opts.transcript ? resolve(cwd, opts.transcript) : latest?.file ?? null;
+    if (!file) {
+      if (opts.json) {
+        console.log(JSON.stringify({ tool: "rulereceipt", command: "learn", suggestions: [] }, null, 2));
+      } else {
+        console.log("No session found for this project. Pass --transcript <path> to a session file.");
+      }
+      return;
+    }
+    const events = opts.transcript ? parseSessionFile(file) : latest ? latest.adapter.parse(latest.file) : [];
+    const suggestions = suggestRulesFromCorrections(events, rules);
+    if (opts.json) {
+      console.log(JSON.stringify({ tool: "rulereceipt", command: "learn", suggestions }, null, 2));
+    } else {
+      console.log(renderLearn(suggestions));
+    }
   });
 
 program
