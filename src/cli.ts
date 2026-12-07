@@ -47,7 +47,8 @@ import { runSelfTestChecks, renderSelfTest } from "./selftest.js";
 import { planProtect, applyProtect, undoProtect, PROTECT_HOOK_SNIPPET } from "./protect.js";
 import { replayGuard, renderReplay } from "./replay.js";
 import { planGitProtect, applyGitProtect, undoGitProtect, evaluateGitPush, PRE_PUSH_SCRIPT } from "./gitProtect.js";
-import { planGitPrecommit, applyGitPrecommit, undoGitPrecommit, evaluatePrecommitDiff, PRE_COMMIT_SCRIPT } from "./gitPrecommit.js";
+import { planGitPrecommit, applyGitPrecommit, undoGitPrecommit, evaluatePrecommitDiff, PRE_COMMIT_SCRIPT, parseAddedLines } from "./gitPrecommit.js";
+import { diffContentViolations } from "./checks/diffContent.js";
 const GIT_GUARD_LINE = "rulereceipt git-guard || exit 1";
 const GIT_PRECOMMIT_LINE = "rulereceipt git-precommit || exit 1";
 import { capabilityReport, renderCapabilities } from "./capabilities.js";
@@ -312,10 +313,27 @@ interface CheckOptions {
   dev?: string;
   /** Built-in safety pack (force-push, reset --hard, .env/secret commits, hard-coded secrets, global installs). Advisory, labelled built-in, never counted or exit-affecting. Default on; --no-builtin turns it off. */
   builtin?: boolean;
+  /** Also evaluate forbid-polarity content rules against the uncommitted git diff (git diff HEAD) — catches a forbidden construct written by a shell command, another agent, or by hand that the session scan can't see. A diff violation is a deterministic FAIL and affects the exit code. */
+  diff: boolean;
+}
+
+/**
+ * The uncommitted diff (tracked changes vs HEAD) as a unified diff with zero
+ * context, or null if it can't be read (not a repo, no commits yet, git
+ * missing). Fails OPEN: --diff never blocks on our own inability to read it.
+ */
+function gitDiffHead(cwd: string): string | null {
+  const r = spawnSync("git", ["diff", "--unified=0", "--no-color", "--diff-filter=ACMR", "HEAD"], {
+    cwd,
+    encoding: "utf-8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (r.status !== 0 || typeof r.stdout !== "string") return null;
+  return r.stdout;
 }
 
 async function runCheck(opts: CheckOptions) {
-  const { markdown, json, sarif, checkUpdates, share, email, emailAlways, llm, telemetry, html, timeline, exitZero, requireSession, showSkipped, hooks, transcriptOverride, judgmentsPath, judgeContext, exportPath, dev } = opts;
+  const { markdown, json, sarif, checkUpdates, share, email, emailAlways, llm, telemetry, html, timeline, exitZero, requireSession, showSkipped, hooks, transcriptOverride, judgmentsPath, judgeContext, exportPath, dev, diff } = opts;
   const builtinOn = opts.builtin !== false;
   // When --transcript points at a session recorded in ANOTHER project, load the
   // rules from that project's cwd (where the agent actually ran) rather than
@@ -467,7 +485,7 @@ async function runCheck(opts: CheckOptions) {
   // overrides, the not-a-rule count, staleness and the deterministic-by-default
   // / --llm-only-on-request handling all live in the engine now, so the two
   // callers can never disagree about whether a rule was broken.
-  const { results: rawResults, notARule, stale } = await evaluateSession(cwd, rules, events, llm, needsLlmResult);
+  const { results: rawResults, notARule, stale, contentClassifications } = await evaluateSession(cwd, rules, events, llm, needsLlmResult);
 
   // Severity ladder from .rulereceipt/config.json (per rule handle): `off`
   // rules are hidden entirely, `warn` rules are shown but do not fail the
@@ -511,6 +529,31 @@ async function runCheck(opts: CheckOptions) {
   }
   const blockingFails = blockingFailures(results, projectConfig, handleFor);
   const warnedFails = warningFailures(results, projectConfig, handleFor);
+
+  // --diff (feature 17): evaluate the SAME forbid-polarity content rules against
+  // the uncommitted git diff (git diff HEAD), catching a forbidden construct the
+  // session scan can't see (written by a shell command, another agent, or by
+  // hand). Separate from the session verdicts by design — a diff finding answers
+  // "what's in your uncommitted changes", a different question from "what did
+  // this session do" — but it IS a deterministic FAIL, so it is split by the
+  // same project-config severity and feeds the exit code. Default off, so a run
+  // without --diff (every frozen/CI baseline) is byte-for-byte unchanged.
+  let diffBlocking: CheckResult[] = [];
+  let diffWarned: CheckResult[] = [];
+  let diffRan = false;
+  let diffReadFailed = false;
+  if (diff) {
+    const raw = gitDiffHead(cwd);
+    if (raw === null) {
+      diffReadFailed = true;
+    } else {
+      diffRan = true;
+      const diffViolations = diffContentViolations(contentClassifications, parseAddedLines(raw));
+      const diffVisible = visibleResults(diffViolations, projectConfig, handleFor);
+      diffBlocking = blockingFailures(diffVisible, projectConfig, handleFor);
+      diffWarned = warningFailures(diffVisible, projectConfig, handleFor);
+    }
+  }
 
   const meta = { sessionFilePath, ruleCount: results.length };
 
@@ -578,8 +621,10 @@ async function runCheck(opts: CheckOptions) {
     console.log(
       JSON.stringify(
         checkResultsToSarif({
-          errorResults: blockingFails,
-          warningResults: warnedFails,
+          // --diff findings are deterministic FAILs too, so they ride the same
+          // SARIF severities (blocking → error, warn → warning).
+          errorResults: [...blockingFails, ...diffBlocking],
+          warningResults: [...warnedFails, ...diffWarned],
           version: pkg.version,
           sessionPath: sessionFilePath,
           baseDir: cwd,
@@ -589,7 +634,16 @@ async function runCheck(opts: CheckOptions) {
       )
     );
   } else if (json) {
-    console.log(generateJsonReport(results, meta, pkg.version, editedRuleFiles, judgeAttach.quoteFailures));
+    console.log(
+      generateJsonReport(
+        results,
+        meta,
+        pkg.version,
+        editedRuleFiles,
+        judgeAttach.quoteFailures,
+        diff ? { ran: diffRan, blocking: diffBlocking, warned: diffWarned } : undefined
+      )
+    );
   } else {
     if (editedNote) console.log(`${editedNote}\n`);
     // Bad news first (Rule 4): if the session was read short, say so BEFORE the
@@ -615,6 +669,22 @@ async function runCheck(opts: CheckOptions) {
       console.log(`ℹ Scope: \`${basename(ruleScan.scopeRoot)}\` only — not a git repo, so the scan stopped here.${tail}\n`);
     }
     console.log(reportText);
+    // --diff (feature 17): forbid-polarity content rules checked against the
+    // uncommitted diff — a separate block so it reads as "also found in your
+    // working tree", not as part of the session verdict. Deterministic FAILs;
+    // they feed the exit code below.
+    if (diff) {
+      if (diffReadFailed) {
+        console.log(`\nℹ --diff: couldn't read the uncommitted diff (not a git repo, no commits yet, or git unavailable) — skipped.`);
+      } else if (diffBlocking.length === 0 && diffWarned.length === 0) {
+        console.log(`\n✓ --diff: no content-rule violations in the uncommitted changes (git diff HEAD).`);
+      } else {
+        console.log(`\nContent rules vs the uncommitted diff (git diff HEAD):`);
+        for (const r of diffBlocking) console.log(`  ✕ ${r.ruleTitle} — ${r.evidence}`);
+        for (const r of diffWarned) console.log(`  ! ${r.ruleTitle} (warn) — ${r.evidence}`);
+        console.log(`  (a forbidden construct here was written outside this session's Write/Edit events — a shell command, another agent, or by hand.)`);
+      }
+    }
     // The judge's accuracy check: PASS/FAIL opinions whose quote did not appear
     // verbatim in the session were downgraded to UNCLEAR. Say how many, so an
     // over-claiming judge is visible, not silently absorbed.
@@ -813,7 +883,9 @@ async function runCheck(opts: CheckOptions) {
   // red on day one and the check would be deleted within a week.
   // Gate on BLOCKING failures only — a rule marked warning in the project
   // config is reported but does not fail the build.
-  if (!exitZero && blockingFails.length > 0) {
+  // A --diff content-rule violation (feature 17) is a deterministic FAIL too,
+  // so it fails the build like any other blocking FAIL.
+  if (!exitZero && blockingFails.length + diffBlocking.length > 0) {
     process.exitCode = 1;
   }
 }
@@ -900,6 +972,7 @@ program
   )
   .option("--dev <name>", "name recorded in the export (default: RULERECEIPT_DEV, then your git user.name).")
   .option("--no-builtin", "turn off the built-in safety pack (force-push, reset --hard, committing a .env, hard-coded secrets, global installs). It is advisory only — labelled 'built-in', never counted and never affects the exit code.")
+  .option("--diff", "also evaluate forbid-polarity content rules against the uncommitted git diff (git diff HEAD) — catches a forbidden construct written by a shell command, another agent, or by hand that the session scan can't see. A diff violation is a deterministic FAIL and fails the build.")
   .action((opts) => {
     if (opts.listSessions) {
       const cwd = process.cwd();
@@ -929,6 +1002,7 @@ program
       exportPath: opts.export ?? false,
       dev: opts.dev,
       builtin: opts.builtin !== false,
+      diff: Boolean(opts.diff),
     }).catch((err) => {
       console.error("Something went wrong:", err instanceof Error ? err.message : err);
       process.exitCode = 1;

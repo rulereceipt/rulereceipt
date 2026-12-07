@@ -386,7 +386,13 @@ export function generateMarkdownReport(results: CheckResult[], meta: ReportMeta)
  * way as every other output: a hostile CLAUDE.md does not get to smuggle
  * control characters through the JSON either.
  */
-export function generateJsonReport(results: CheckResult[], meta: ReportMeta, toolVersion: string, editedRuleFiles: string[] = [], judgeQuoteFailures = 0): string {
+export interface DiffFindings {
+  ran: boolean;
+  blocking: CheckResult[];
+  warned: CheckResult[];
+}
+
+export function generateJsonReport(results: CheckResult[], meta: ReportMeta, toolVersion: string, editedRuleFiles: string[] = [], judgeQuoteFailures = 0, diffFindings?: DiffFindings): string {
   const clean = results.map(sanitize);
   const count = (s: CheckResult["status"]): number => clean.filter((r) => r.status === s).length;
   const report = {
@@ -454,6 +460,35 @@ export function generateJsonReport(results: CheckResult[], meta: ReportMeta, too
             // session, downgraded to UNCLEAR. The tool's accuracy check on the
             // judge — a non-zero number means the judge over-claimed.
             quoteVerificationFailures: judgeQuoteFailures,
+          },
+        }
+      : {}),
+    // Content rules evaluated against the uncommitted git diff (feature 17),
+    // present ONLY under `check --diff`. A separate signal from the session
+    // verdicts above (different question); each finding is a deterministic FAIL
+    // whose `severity` came from the project config. Absent without --diff, so a
+    // normal --json run is byte-for-byte unchanged.
+    ...(diffFindings
+      ? {
+          diff: {
+            ran: diffFindings.ran,
+            base: "HEAD",
+            findings: [
+              ...diffFindings.blocking.map(sanitize).map((r) => ({
+                ruleId: r.ruleId,
+                ruleTitle: r.ruleTitle,
+                ruleSource: r.ruleSource,
+                severity: "error" as const,
+                evidence: r.evidence,
+              })),
+              ...diffFindings.warned.map(sanitize).map((r) => ({
+                ruleId: r.ruleId,
+                ruleTitle: r.ruleTitle,
+                ruleSource: r.ruleSource,
+                severity: "warning" as const,
+                evidence: r.evidence,
+              })),
+            ],
           },
         }
       : {}),

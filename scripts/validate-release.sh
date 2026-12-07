@@ -294,6 +294,27 @@ check "protect --precommit: installs an executable hook" '(cd "$PPC" && "$RR" pr
 check "protect --precommit: hook calls git-precommit"    'grep -q "rulereceipt git-precommit" "$PPC/.git/hooks/pre-commit"'
 check "protect --precommit --undo: removes the hook"     '(cd "$PPC" && "$RR" protect --precommit --undo >/dev/null 2>&1); [ ! -e "$PPC/.git/hooks/pre-commit" ]'
 
+echo "== check --diff (content rules vs the uncommitted git diff) =="
+PDF="$(newproj pdf '## Code\nNever use `console.log(` in committed code.\n')"
+( cd "$PDF" && git init -q && git config user.email t@t.t && git config user.name t && \
+  printf 'export const a = 1;\n' > app.ts && git add -A && git commit -q -m init )
+# A forbidden construct introduced by a SHELL command leaves no Write/Edit event,
+# so the session scan can't see it; --diff reads it from the working tree.
+printf 'export const a = 1;\nconsole.log("x");\n' > "$PDF/app.ts"
+jtext "touch up app.ts" > "$PDF/s.jsonl"
+check "check (no --diff): shell-written console.log is NOT caught (exit 0)" '[ "$(rc "$PDF" check --transcript s.jsonl)" = "0" ]'
+PDF_OUT="$(out "$PDF" check --transcript s.jsonl --diff)"
+check "check --diff: catches the shell-written construct (exit 1)" '[ "$(rc "$PDF" check --transcript s.jsonl --diff)" = "1" ]'
+check "check --diff: names the file:line of the hit"               'echo "$PDF_OUT" | grep -qE "app\.ts:2"'
+check "check --diff --json: emits a .diff block with the finding"  'out "$PDF" check --transcript s.jsonl --diff --json | node -e "let s=\"\";process.stdin.on(\"data\",d=>s+=d).on(\"end\",()=>{const j=JSON.parse(s);process.exit(j.diff&&j.diff.ran&&j.diff.findings.length===1&&j.diff.findings[0].severity===\"error\"?0:1)})"'
+check "check --json (no --diff): no .diff key (unchanged JSON shape)" 'out "$PDF" check --transcript s.jsonl --json | node -e "let s=\"\";process.stdin.on(\"data\",d=>s+=d).on(\"end\",()=>{const j=JSON.parse(s);process.exit(\"diff\" in j?1:0)})"'
+# A doc file that MENTIONS the construct in prose is not a violation (staged, so
+# it IS in `git diff HEAD` — the DOC_FILE exclusion is what spares it).
+( cd "$PDF" && git checkout -q app.ts && printf 'Avoid console.log( in production.\n' > NOTES.md && git add NOTES.md )
+check "check --diff: a doc-file mention is NOT flagged (exit 0)"    '[ "$(rc "$PDF" check --transcript s.jsonl --diff)" = "0" ]'
+( cd "$PDF" && git reset -q NOTES.md && rm -f NOTES.md )
+check "check --diff: clean tree says no diff violations"           'out "$PDF" check --transcript s.jsonl --diff | grep -qiE "no content-rule violations"'
+
 echo "== large session + rules-scan bounds (must not hang) =="
 # A session larger than the byte budget must be READ SHORT and SAID so — never a
 # hang, and never a clean verdict silently covering the unread tail. Tiny budget

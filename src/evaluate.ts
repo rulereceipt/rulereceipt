@@ -1,4 +1,4 @@
-import { classifyRules, type Classification } from "./checks/classify.js";
+import { classifyRules, type Classification, type CodeContentClassification } from "./checks/classify.js";
 import { runDeterministicChecks } from "./checks/deterministicChecks.js";
 import { runIfEditThenTestChecks } from "./checks/ifEditThenTest.js";
 import { runGitBranchPolicyChecks } from "./checks/gitBranchPolicy.js";
@@ -41,6 +41,13 @@ export interface Evaluation {
   results: CheckResult[];
   notARule: Classification[];
   stale: ReturnType<typeof staleOverrides>;
+  /**
+   * The code-content classifications this session derived (after overrides,
+   * path-scope and age filtering) — reused by `check --diff` to evaluate the
+   * SAME content rules against the git diff. Additive: never read by the report,
+   * --json or the exit code, so the session verdict is unchanged.
+   */
+  contentClassifications: CodeContentClassification[];
 }
 
 /**
@@ -127,6 +134,7 @@ export async function evaluateSession(
     results: attachSourceLocation(results, rules),
     notARule: of("notARule"),
     stale: staleOverrides(overrides, rules),
+    contentClassifications: of("codeContent") as CodeContentClassification[],
   };
 }
 
