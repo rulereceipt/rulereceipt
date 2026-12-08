@@ -40,6 +40,10 @@ run "false-accusation v4"       npx tsx scripts/false-accusation-rate.ts --froze
 # 0-FAIL cross-products and must NOT be run through this 0-FAIL FA-rate gate.
 # They are enforced with their correct expectation semantics (NOFAIL pairs stay
 # clean AND MUST-FAIL pairs fire) by tests/faFrozen.test.ts in the suite above.
+# The public reproduce benchmark runs ALL corpora (cross-product + pairwise) in
+# one command with one verdict — the same numbers anyone can reproduce from the
+# repo alone (benchmark/README.md).
+run "public reproduce benchmark" npm run --silent benchmark
 run "surface count parity"      node scripts/surface-parity.mjs
 run "plugin manifest validate"  bash scripts/validate-plugin.sh
 run "release tarball install"   bash scripts/validate-release.sh

@@ -25,16 +25,23 @@ near zero, and any movement in it is a real change in how readily the tool accus
 - **Input (frozen, public):** `tests/fixtures/fa-corpus-v1..v4` — committed,
   versioned, synthetic sessions, read with no home-directory access, so anyone can
   reproduce the number from the repo alone.
-- **Reproduce:**
+- **Reproduce (all corpora, one command):**
+  ```bash
+  npm run benchmark        # runs every fa-corpus-* with one PASS/FAIL verdict
+  ```
+  or score the cross-product corpora individually:
   ```bash
   npx tsx scripts/false-accusation-rate.ts --frozen        # v1
   npx tsx scripts/false-accusation-rate.ts --frozen --v2   # v2 (hard cases)
   npx tsx scripts/false-accusation-rate.ts --frozen --v3
   npx tsx scripts/false-accusation-rate.ts --frozen --v4   # one near-miss per past false-accusation
   ```
-- **Current:** 0 FAIL (0.0%) across v1–v4. Every past false accusation becomes a
-  permanent near-miss fixture in a later version, so the number can only be held
-  honest by cases the tool once got wrong.
+  The one-command runner also enforces the pairwise corpora (v5/v6/absence),
+  parsing each `EXPECTATIONS.md` as the contract — NOFAIL near-misses stay clean
+  AND MUST-FAIL teeth fire. See [`../benchmark/README.md`](../benchmark/README.md).
+- **Current:** 0 FAIL (0.0%) across v1–v4; all 7 corpora pass. Every past false
+  accusation becomes a permanent near-miss fixture in a later version, so the
+  number can only be held honest by cases the tool once got wrong.
 
 ### 2. False-pass rate (missed break)
 
