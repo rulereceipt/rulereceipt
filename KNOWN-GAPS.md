@@ -14,6 +14,12 @@ signals, none promoted to Broken). Update this file with every release._
 _Spot-checked 2026-10-13 for 0.1.108: the shadow-signal list below is updated to eight
 (added title-only-rule, quoted-sql, handed-back); 0.1.107–0.1.108 were false-accusation
 and reader-crash fixes, not new limitations. The rest was not re-audited line-by-line this pass._
+_Reviewed 2026-12-09 for 0.1.121: updated three gaps for features shipped in 0.1.121 — the
+"code written by shell commands" gap now notes `check --diff` (reads the git diff), the
+"compaction" gap now notes `reload` (drift detection + rule re-injection), and the hook-tamper
+bullet in §6 now notes after-the-fact guard-tamper detection. The eight-agent list is unchanged
+and still current. The remaining gap tables were re-read and still hold; they were not re-derived
+line-by-line against every checker this pass._
 
 ---
 
@@ -29,8 +35,8 @@ invisible to it.
 | **Clicks on Claude Code's permission prompt** | Clicking "Yes" leaves no trace in the log. So "never push without asking" gives **Can't tell**, not Broken, when a prompt could have been shown. It says Broken only when no prompt was possible (bypassPermissions, dontAsk or auto mode, or the command is on your allow list). |
 | **Delete / `rm` / `drop` are not bound to a rule's subject** | A "never wipe the production database" rule cannot tell a real DB wipe from a `rm -rf /tmp/scratch`. So delete-style approval rules are **Can't tell**, never Broken; only push/commit/PR gates can say Broken. |
 | **Calls blocked by Claude Code's own permission rules** | Other projects report that such calls never appear in the transcript. We have not verified this ourselves yet. If true, a blocked attempt is invisible to RuleReceipt. A recorder hook to close this gap is planned. |
-| **Code written by shell commands** | Code checks read what was written with Write/Edit. Code written with `sed -i`, `>` or `cat > file` is not read by those checks. |
-| **Compaction** | When a long session is summarised, the log continues, but RuleReceipt does not yet split the report into "before" and "after" the summary. |
+| **Code written by shell commands** | The session code checks read what was written with Write/Edit. Code written with `sed -i`, `>` or `cat > file` is not read by those checks. Mitigation since 0.1.121: `rulereceipt check --diff` also evaluates forbid-content rules against the uncommitted `git diff HEAD`, so shell-written (or hand-written) code that reached the diff IS caught. |
+| **Compaction** | When a long session is summarised, the log continues, but RuleReceipt does not yet split the report into "before" and "after" the summary. Since 0.1.121 `rulereceipt reload` detects the common compaction harm — the summary dropping your CLAUDE.md/AGENTS.md so the agent works without your rules — and prints a paste-ready rules block plus a SessionStart:compact hook that re-injects them. |
 | **Projects under the system temp folder** (`/tmp`, `$TMPDIR`) | These are treated as throwaway scratch space, so file-lifecycle checks like "`.env` was edited" do not apply there. Real projects live outside temp. |
 
 ## 2. Is the log itself trustworthy?
@@ -133,8 +139,10 @@ For agents without a readable session log, RuleReceipt can audit the rules file
   (#95726), and the hook input does not reliably signal headless, so live blocking there is not
   guaranteed; and on Windows hooks run through bash (#79356). The after-the-fact `check` verdict
   is unaffected by any of this.
-- An agent with shell access can edit your settings to remove the hooks. RuleReceipt does
-  not yet detect this during the session.
+- An agent with shell access can edit your settings to remove the hooks. RuleReceipt cannot
+  **prevent** this in real time, but since 0.1.121 `check` flags it after the fact: a
+  guard-tamper signal reports a session that edited `settings.json` / `.claude` to disable the
+  hook. That is detection, not prevention — the edit still happened.
 
 ## 7. How accurate are the verdicts?
 

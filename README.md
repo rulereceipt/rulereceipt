@@ -355,6 +355,15 @@ When the evidence isn't clear, we say "couldn't tell".
 
 ### Reproducing the published numbers
 
+The frozen "0 false FAILs" number needs no setup — it is reproducible from the
+repo alone, over committed synthetic corpora with no home-directory access:
+
+```bash
+npm run benchmark     # every frozen FA corpus through the real checkers, one verdict
+```
+
+See [`benchmark/README.md`](benchmark/README.md) for what each corpus proves.
+
 Every figure in the [postmortem](https://rulereceipt.dev/postmortem) and in the
 issue threads is measured over 559 public rules files. The list of those files
 is committed as `rule_file_corpus.md`; the files themselves are not, because
