@@ -647,18 +647,30 @@ export function loadRules(
     rules.push(...parsed);
   };
 
+  // A global file and every file it @imports. Claude Code follows an @path
+  // import in a global ~/.claude/CLAUDE.md exactly as it does in a project one,
+  // so the imported file's rules ARE loaded and must be checked. Reading the
+  // global file alone dropped them silently — the file was listed with only its
+  // inline rules and `audit` still claimed 100% checkable (issue #52,
+  // henrymoustache, 2026-10-20). The project path already resolves imports via
+  // applyImports; this gives the global path the same treatment.
+  const readGlobal = (path: string) => {
+    read(path, "global");
+    for (const target of resolveImports(path)) read(target, "global");
+  };
+
   // Global rules. Codex reads ~/.codex/AGENTS.md (its global AGENTS.md). Claude
   // Code reads every configured Claude home. Copilot CLI has no global rules
   // file we load — neither reads ~/.claude.
   if (isCodex) {
-    read(join(homedir(), ".codex", "AGENTS.md"), "global");
+    readGlobal(join(homedir(), ".codex", "AGENTS.md"));
   } else if (isClaude) {
     // When the session's own home is known (opts.claudeHomes), read globals ONLY
     // from it — never from another configured ~/.claude* home the session does
     // not belong to. Absent that, fall back to every configured home (unchanged).
     for (const base of opts?.claudeHomes ?? claudeHomes()) {
-      read(join(base, "CLAUDE.md"), "global");
-      for (const file of markdownFilesIn(join(base, "rules"))) read(file, "global");
+      readGlobal(join(base, "CLAUDE.md"));
+      for (const file of markdownFilesIn(join(base, "rules"))) readGlobal(file);
     }
   } else if (isOpenCode) {
     // OpenCode globals: ~/.config/opencode/AGENTS.md (primary), plus — for Claude
@@ -668,25 +680,25 @@ export function loadRules(
     // Scoped to exactly these two files — NOT ~/.claude/rules/*, not other homes.
     const cfg = process.env.XDG_CONFIG_HOME?.trim();
     const cfgBase = cfg && cfg.length > 0 ? join(cfg, "opencode") : join(homedir(), ".config", "opencode");
-    read(join(cfgBase, "AGENTS.md"), "global");
+    readGlobal(join(cfgBase, "AGENTS.md"));
     if (!/^(1|true|yes)$/i.test(process.env.OPENCODE_DISABLE_CLAUDE_CODE ?? "")) {
-      read(join(homedir(), ".claude", "CLAUDE.md"), "global");
+      readGlobal(join(homedir(), ".claude", "CLAUDE.md"));
     }
   } else if (isCline) {
     // Cline globals (docs.cline.bot): the user Rules directories ~/Documents/Cline/
     // Rules, ~/.cline/rules, ~/Cline/Rules, plus ~/.agents/AGENTS.md for cross-tool
     // compatibility. NOT ~/.claude — Cline does not read Claude Code's global rules.
     for (const base of [join(homedir(), "Documents", "Cline", "Rules"), join(homedir(), ".cline", "rules"), join(homedir(), "Cline", "Rules")]) {
-      for (const file of markdownFilesIn(base)) read(file, "global");
+      for (const file of markdownFilesIn(base)) readGlobal(file);
     }
-    read(join(homedir(), ".agents", "AGENTS.md"), "global");
+    readGlobal(join(homedir(), ".agents", "AGENTS.md"));
   } else if (isDevin) {
     // Devin Desktop globals, confirmed from a real session's always-on <rules>
     // block: ~/.claude/CLAUDE.md (Claude Code compatibility) and the Codeium
     // global memory ~/.codeium/windsurf/memories/global_rules.md. NOT ~/.claude/
     // rules/* or other homes.
-    read(join(homedir(), ".claude", "CLAUDE.md"), "global");
-    read(join(homedir(), ".codeium", "windsurf", "memories", "global_rules.md"), "global");
+    readGlobal(join(homedir(), ".claude", "CLAUDE.md"));
+    readGlobal(join(homedir(), ".codeium", "windsurf", "memories", "global_rules.md"));
   }
 
   // /config "Project instructions" is a Claude Code setting; it does not apply to
@@ -780,9 +792,16 @@ export function describeRuleSources(cwd: string): LoadGraphEntry[] {
 
   // Globals first, so a file reachable both ways keeps its "global" label —
   // mirrors loadRules' dedup order exactly.
+  // An imported file is promoted to a loaded global source, same as loadRules
+  // reads it — so `audit` lists it and never claims 100% checkable while an
+  // imported rulebook is silently dropped (issue #52).
+  const addGlobalWithImports = (path: string, format: string) => {
+    add({ path, status: "loaded", format }, "global");
+    for (const target of resolveImports(path)) add({ path: target, status: "loaded", format: "imported (@import)" }, "global");
+  };
   for (const base of claudeHomes()) {
-    if (existsSync(join(base, "CLAUDE.md"))) add({ path: join(base, "CLAUDE.md"), status: "loaded", format: "Claude (global CLAUDE.md)" }, "global");
-    for (const file of markdownFilesIn(join(base, "rules"))) add({ path: file, status: "loaded", format: "Claude (global rules)" }, "global");
+    if (existsSync(join(base, "CLAUDE.md"))) addGlobalWithImports(join(base, "CLAUDE.md"), "Claude (global CLAUDE.md)");
+    for (const file of markdownFilesIn(join(base, "rules"))) addGlobalWithImports(file, "Claude (global rules)");
   }
 
   for (const dir of projectLevels(cwd)) {

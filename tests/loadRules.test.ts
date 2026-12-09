@@ -86,6 +86,28 @@ describe("loadRules reads ~/.claude by default and extra homes only when configu
     expect(hasMarker(rules, "work-marker", "global")).toBe(true);
   });
 
+  // Regression for issue #52 (henrymoustache, 2026-10-20): an @import inside the
+  // GLOBAL ~/.claude/CLAUDE.md was silently dropped — the imported file's rules
+  // were never loaded or checked, while the same import from a PROJECT CLAUDE.md
+  // resolved correctly. His exact repro: global CLAUDE.md with `@~/global-extra.md`.
+  it("follows an @import (~/ absolute) from the global ~/.claude/CLAUDE.md — issue #52", () => {
+    mkdirSync(join(tempHome, ".claude"), { recursive: true });
+    writeFileSync(join(tempHome, ".claude", "CLAUDE.md"), "- Never modify `LICENSE`.\n\n@~/global-extra.md\n");
+    writeFileSync(join(tempHome, "global-extra.md"), "- Never modify `app.py`.\n");
+    const rules = loadRules(projectDir);
+    expect(hasMarker(rules, "LICENSE", "global")).toBe(true);
+    expect(hasMarker(rules, "app.py", "global")).toBe(true);
+  });
+
+  it("follows a relative @import from the global ~/.claude/CLAUDE.md, resolved against ~/.claude", () => {
+    mkdirSync(join(tempHome, ".claude", "shared"), { recursive: true });
+    writeFileSync(join(tempHome, ".claude", "CLAUDE.md"), "- inline-global-marker\n\n@shared/extra.md\n");
+    writeFileSync(join(tempHome, ".claude", "shared", "extra.md"), "- imported-relative-marker\n");
+    const rules = loadRules(projectDir);
+    expect(hasMarker(rules, "inline-global-marker", "global")).toBe(true);
+    expect(hasMarker(rules, "imported-relative-marker", "global")).toBe(true);
+  });
+
   it("still finds project-level CLAUDE.md alongside the standard global home", () => {
     writeGlobalClaudeMd(".claude", "standard-marker");
     writeFileSync(join(projectDir, "CLAUDE.md"), "## Rule\n- project-marker\n");

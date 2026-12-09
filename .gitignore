@@ -58,3 +58,8 @@ marketing/
 
 # ephemeral: planted failures from scripts/gate-selftest.sh
 tests/_gate_selftest/
+
+# Private job-application material (Shilpa real name) — never publish to the public repo
+case-study/
+# Any zip archive (e.g. case-study.zip in the repo root) — never committed by accident
+*.zip
