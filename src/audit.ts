@@ -1,10 +1,11 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
 import { classifyRules } from "./checks/classify.js";
 import { adviseRules } from "./checkability.js";
 import { ruleWasLoaded } from "./checks/pathScope.js";
 import { describeRuleSources, loadRules, type LoadGraphEntry } from "./rules.js";
 import { hookWiringFindings, type HookWiringFinding } from "./hookWiring.js";
+import { importTargetsDetailed } from "./parsers/imports.js";
 import type { Rule } from "./types.js";
 
 /** Files in the repo, for checking whether a path-scoped rule matches anything. */
@@ -173,27 +174,34 @@ const SIZE_WARN_CHARS = 40000;
 /** Placeholder text left in from a template — the rule was never actually written. */
 const TEMPLATE_TEXT = /\[your\s+[^\]]+\]|<your\s+[^>]+>|\[project[_ ]name\]|\[TODO\]|^\s*(?:TODO|FIXME)\s*:/im;
 
-/** Fenced and inline code, masked before scanning for imports/placeholders. */
-function stripCode(text: string): string {
-  return text.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`/g, " ");
-}
-
 /**
- * `@path` imports the agent follows. Conservative on purpose: only an `@` at a
- * word start (so an email's `@` never counts), and only when the target looks
- * like a file — has a rules-file extension, or starts with `./ ../ /`. That
- * excludes npm scopes like `@types/node` (no extension, no `./`), which are the
- * classic false positive. Resolved relative to the importing file.
+ * The raw `@path` tokens a file @imports that do NOT resolve to a real file.
+ * Uses the SAME resolver the loader uses (importTargetsDetailed), so it sees
+ * `~/` home imports and absolute paths — the earlier regex here matched only
+ * `./ ../ /` and a few extensions, so a global `~/.claude/CLAUDE.md`'s
+ * `@~/missing.md` was never flagged and silently dropped (issue #52,
+ * henrymoustache). An unresolved import is reported, never dropped: a rules file
+ * the agent reads that we cannot, which audit must not count as fully checkable.
  */
-const IMPORT_LINE = /(?:^|[\s(])@((?:\.{0,2}\/)?[\w./-]+\.(?:md|markdown|mdc|txt)|(?:\.{1,2}\/|\/)[\w./-]+)/g;
+// An @token is an INTENDED file import only when it is written as a path
+// (`~/`, `/`, `./`, `../`) or carries a rules-file extension. This excludes the
+// classic non-imports — an npm scope (`@types/node`) and an email (`name@host`,
+// which importTargetsDetailed already skips since its `@` is mid-word) — so they
+// are never reported as broken imports. Mirrors how the loader only follows
+// real file imports, extended to catch a MISSING one.
+const IMPORT_INTENT = /^(?:~\/|\.{0,2}\/)|\.(?:md|markdown|mdc|txt)$/i;
 
 function brokenImports(filePath: string, text: string): string[] {
-  const dir = dirname(filePath);
   const broken: string[] = [];
-  for (const m of stripCode(text).matchAll(IMPORT_LINE)) {
-    const target = m[1];
-    const abs = isAbsolute(target) ? target : resolve(dir, target);
-    if (!existsSync(abs)) broken.push(target);
+  for (const t of importTargetsDetailed(filePath, text)) {
+    if (!IMPORT_INTENT.test(t.raw)) continue; // not an intended file import
+    let ok = false;
+    try {
+      ok = statSync(t.resolved).isFile();
+    } catch {
+      ok = false; // missing path / not a regular file
+    }
+    if (!ok) broken.push(t.raw);
   }
   return broken;
 }
@@ -208,6 +216,12 @@ export interface ProjectAudit extends RulesAudit {
   memoryRules: number;
   /** Hook-wiring facts: dead matchers / unguarded tools, from recent sessions. */
   hookWiring: HookWiringFinding[];
+  /**
+   * @imports named by a loaded rules file that do not resolve to a real file.
+   * The agent would read the imported rulebook; we cannot, so these are a
+   * can't-tell, reported with their path and never silently dropped (issue #52).
+   */
+  unresolvedImports: { file: string; target: string }[];
 }
 
 /** Content that is a pointer to another file, not rules of its own ("see AGENTS.md"). */
@@ -368,7 +382,25 @@ export function auditProject(cwd: string): ProjectAudit {
   const loadGraph = describeRuleSources(cwd);
   const diagnostics = buildDiagnostics(cwd, loadGraph, base, rules);
   const memoryRules = rules.filter((r) => r.id.startsWith("memory:")).length;
-  return { ...base, loadGraph, diagnostics, memoryRules, hookWiring: hookWiringFindings(cwd) };
+  // Unresolved @imports across every loaded rules file, each with its path. An
+  // imported-but-missing rulebook is a can't-tell, not a silent drop (issue #52).
+  const unresolvedImports: { file: string; target: string }[] = [];
+  const seenImport = new Set<string>();
+  for (const l of loadGraph.filter((g) => g.status === "loaded")) {
+    let text = "";
+    try {
+      text = readFileSync(l.path, "utf-8");
+    } catch {
+      continue;
+    }
+    for (const target of brokenImports(l.path, text)) {
+      const key = `${l.path}\u0000${target}`;
+      if (seenImport.has(key)) continue;
+      seenImport.add(key);
+      unresolvedImports.push({ file: l.path, target });
+    }
+  }
+  return { ...base, loadGraph, diagnostics, memoryRules, hookWiring: hookWiringFindings(cwd), unresolvedImports };
 }
 
 /** The doorstep render: load graph → summary → diagnostics → top fixes. */
@@ -405,8 +437,19 @@ export function renderProjectAudit(pa: ProjectAudit, md = false): string {
     out.push(`  ${String(pa.judgment).padStart(4)}  need judgment    — a person (or \`--llm\`) decides these`);
     out.push(`  ${String(pa.skipped).padStart(4)}  documentation    — structure/notes, not scored as rules`);
     out.push("");
-    out.push(`${pa.percentCheckable}% of your rules can be checked mechanically.`);
-    out.push("");
+    if (pa.unresolvedImports.length > 0) {
+      // Never read as a clean "100% checkable" while an imported rulebook could
+      // not be resolved — that rulebook's rules are neither loaded nor counted.
+      const n = pa.unresolvedImports.length;
+      out.push(
+        `${pa.checkable} of the rules that loaded are checkable, but ${n} @import${n === 1 ? "" : "s"} could not be resolved — can't tell what ${n === 1 ? "it contains" : "they contain"}, so coverage is unknown:`
+      );
+      for (const u of pa.unresolvedImports.slice(0, 5)) out.push(`    @${u.target}  (in ${u.file})`);
+      out.push("");
+    } else {
+      out.push(`${pa.percentCheckable}% of your rules can be checked mechanically.`);
+      out.push("");
+    }
   }
 
   if (pa.diagnostics.length > 0) {

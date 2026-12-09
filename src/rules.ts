@@ -1,6 +1,6 @@
 import { homedir } from "node:os";
 import { dirname, join, parse, relative, resolve } from "node:path";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { parseClaudeMd } from "./parsers/readClaudeMd.js";
 import { claudeHomes } from "./parsers/transcriptParser.js";
 import { loadMemoryRules, memoryGraphEntry } from "./parsers/readMemory.js";
@@ -408,7 +408,7 @@ function projectLevels(cwd: string): string[] {
     // with one 14-rule file reported "28 rules checked", doubling every
     // figure on the report. Running from inside the home dir still collects
     // it; loadRules dedupes that against the global pass.
-    if (dir === home && dir !== cwd) break;
+    if (sameDir(dir, home) && !sameDir(dir, cwd)) break;
     levels.push(dir);
     // stop AT the repo root (inclusive) — its rules do apply
     if (existsSync(join(dir, ".git"))) break;
@@ -484,6 +484,27 @@ export function lastRuleScanInfo(): {
  * filesystem/home boundary. This defines the scan boundary: a session's rules
  * belong to its own project, never to sibling projects in a shared parent dir.
  */
+/**
+ * Two directory paths that point at the same place on disk. A plain `===`
+ * misses the common macOS case where the home dir comes back as `/var/...`
+ * (homedir()) while the working dir resolves to `/private/var/...` (cwd), since
+ * `/var` is a symlink to `/private/var`. That mismatch let the home directory be
+ * walked as an ordinary project ancestor and every global rule be counted twice
+ * (issue #52, henrymoustache). Compare real paths, falling back to the raw
+ * string when a path can't be resolved (doesn't exist, permission).
+ */
+function sameDir(a: string, b: string): boolean {
+  if (a === b) return true;
+  const real = (p: string) => {
+    try {
+      return realpathSync(p);
+    } catch {
+      return p;
+    }
+  };
+  return real(a) === real(b);
+}
+
 function enclosingGitRoot(cwd: string): string | null {
   const { root } = parse(cwd);
   const home = homedir();
@@ -492,7 +513,7 @@ function enclosingGitRoot(cwd: string): string | null {
     if (existsSync(join(dir, ".git"))) return dir;
     // Do not treat the home directory (or above) as a project root: its rules
     // are global and handled separately.
-    if (dir === home || dir === root) return null;
+    if (sameDir(dir, home) || dir === root) return null;
     const parent = dirname(dir);
     if (parent === dir) return null;
     dir = parent;

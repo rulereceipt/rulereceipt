@@ -134,4 +134,29 @@ describe("audit v2 doorstep", () => {
     expect(out.toLowerCase()).not.toMatch(/ignored your rule|claude ignored|didn't follow/);
     expect(out).toContain("Rules files found");
   });
+
+  // Issue #52 "smaller thing 3" (henrymoustache): an @import that can't be
+  // resolved was silently dropped and the audit still claimed 100% checkable.
+  // It must be reported with its path, and the audit must not read as a clean
+  // 100% while an import is unresolved.
+  describe("unresolved @import is surfaced, not silently dropped — issue #52", () => {
+    it("auditProject records the unresolved import with its path", () => {
+      const a = auditProject(repo({ "CLAUDE.md": "- Never push to `main`.\n\n@./missing-rules.md\n" }));
+      expect(a.unresolvedImports.map((u) => u.target).join(",")).toContain("missing-rules.md");
+    });
+
+    it("the render names the missing import and does NOT claim 100%", () => {
+      const out = renderProjectAudit(auditProject(repo({ "CLAUDE.md": "- Never push to `main`.\n\n@./missing-rules.md\n" })));
+      expect(out).toContain("missing-rules.md");
+      expect(out).not.toContain("100% of your rules can be checked");
+    });
+
+    it("a resolvable import does NOT trigger the unresolved warning", () => {
+      const a = auditProject(repo({ "CLAUDE.md": "- Never push to `main`.\n\n@./extra.md\n", "extra.md": "- Never run `git push --force`.\n" }));
+      expect(a.unresolvedImports).toEqual([]);
+      const out = renderProjectAudit(a);
+      expect(out).toContain("100% of your rules can be checked");
+      expect(out).not.toContain("could not be resolved");
+    });
+  });
 });

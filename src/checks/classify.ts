@@ -617,11 +617,27 @@ function isContentToken(literal: string): boolean {
  * `/`, no file extension), so a "never import X" rule keeps working.
  */
 const FILE_EXTENSION = /\.(json|ya?ml|toml|md|mdx|env|lock|ini|cfg|conf|xml|txt|js|jsx|mjs|cjs|ts|tsx|py|rb|go|rs|sh|sql|css|scss|html)$/i;
+
+/**
+ * Well-known project files that carry NO extension and NO slash, so neither
+ * FILE_EXTENSION nor the path-separator test recognises them. A rule like
+ * "never modify `Makefile`" was therefore left on the literal-text check and
+ * came back UNCLEAR on a real Edit, while `.env` / `config/prod.yaml` got the
+ * structured edit check and a correct FAIL (issue #52, henrymoustache). Curated
+ * and case-sensitive to the conventional capitalisation of real filenames, so a
+ * backticked plain word (`version`, `license` used as prose) does not get
+ * mistaken for a file — a token still needs backticks AND mutation intent in the
+ * clause to route to fileLifecycle.
+ */
+const WELL_KNOWN_EXTENSIONLESS_FILE =
+  /^(?:Makefile|makefile|GNUmakefile|Dockerfile|Containerfile|Jenkinsfile|Vagrantfile|Rakefile|Gemfile|Brewfile|Procfile|Caddyfile|Justfile|Berksfile|LICENSE|LICENCE|COPYING|NOTICE|AUTHORS|CODEOWNERS|MAINTAINERS)$/;
+
 function looksLikeFilePathToken(literal: string): boolean {
   return (
     /\/$/.test(literal) || // trailing slash: a directory ("dist/", "src/")
     /^(?:\.{1,2}\/|\/)/.test(literal) || // leading ./ ../ or /: a path or route
-    FILE_EXTENSION.test(literal) // a bare filename with a known extension
+    FILE_EXTENSION.test(literal) || // a bare filename with a known extension
+    WELL_KNOWN_EXTENSIONLESS_FILE.test(literal) // Makefile, Dockerfile, LICENSE, …
   );
 }
 
@@ -1149,7 +1165,7 @@ export function classifyRule(rule: Rule): Classification {
     return { kind: "codeContent", rule, patterns: codeLiterals, polarity , polarityInferred };
   }
 
-  const filePath = [...patterns].find((p) => FILE_PATH_PATTERN.test(p));
+  const filePath = [...patterns].find((p) => FILE_PATH_PATTERN.test(p) || WELL_KNOWN_EXTENSIONLESS_FILE.test(p));
   if (filePath && FILE_MUTATION_INTENT.test(text)) {
     return { kind: "fileLifecycle", rule, filePath, polarity , polarityInferred };
   }

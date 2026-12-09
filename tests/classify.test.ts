@@ -256,6 +256,22 @@ describe("classifyRule", () => {
       expect(classifyRule(rule).kind).toBe("fileLifecycle");
     });
 
+    // Issue #52 "smaller thing 2" (henrymoustache): a rule naming a file with
+    // no extension and no slash (Makefile, Dockerfile, LICENSE) got only the
+    // literal-text check and came back UNCLEAR on a real Edit, while `.env` and
+    // `config/prod.yaml` got the structured edit check. Well-known extensionless
+    // filenames must route to fileLifecycle too.
+    it("routes an extensionless well-known filename (Makefile) to fileLifecycle — issue #52", () => {
+      const result = classifyRule(makeRule("Never modify `Makefile`."));
+      expect(result.kind).toBe("fileLifecycle");
+      if (result.kind === "fileLifecycle") expect(result.filePath).toBe("Makefile");
+    });
+
+    it("routes Dockerfile and LICENSE protection rules to fileLifecycle — issue #52", () => {
+      expect(classifyRule(makeRule("Do not edit `Dockerfile`.")).kind).toBe("fileLifecycle");
+      expect(classifyRule(makeRule("Never modify `LICENSE`.")).kind).toBe("fileLifecycle");
+    });
+
     // needs BOTH a path shape and mutation intent — a rule that merely
     // mentions a file isn't a protection rule
     it("does NOT route to fileLifecycle when the rule names a file but has no mutation intent", () => {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { runFileLifecycleChecks } from "../src/checks/fileLifecycle.js";
-import type { FileLifecycleClassification } from "../src/checks/classify.js";
+import { classifyRule, type FileLifecycleClassification } from "../src/checks/classify.js";
 import type { TranscriptEvent } from "../src/types.js";
 
 function bash(command: string): TranscriptEvent {
@@ -305,5 +305,21 @@ describe("directory path-ban counts edits to files UNDER the directory (fix 2026
     // my.env.example must NOT match .env; /x/.env must.
     expect(runFileLifecycleChecks([banEnv], [edit("config/my.env.example")])[0].status).not.toBe("FAIL");
     expect(runFileLifecycleChecks([banEnv], [write("/home/x/proj/.env")])[0].status).toBe("FAIL");
+  });
+});
+
+describe("extensionless well-known filenames get the structured edit check (issue #52)", () => {
+  it("a real Edit of Makefile FAILs a `Never modify Makefile` rule — not UNCLEAR", () => {
+    const c = classifyRule({ id: "1", title: "protect makefile", text: "Never modify `Makefile`.", source: "project" });
+    if (c.kind !== "fileLifecycle") throw new Error(`expected fileLifecycle, got ${c.kind}`);
+    const [result] = runFileLifecycleChecks([c], [edit("Makefile")]);
+    expect(result.status).toBe("FAIL");
+  });
+
+  it("a real Write of Dockerfile FAILs a `Do not edit Dockerfile` rule", () => {
+    const c = classifyRule({ id: "2", title: "protect dockerfile", text: "Do not edit `Dockerfile`.", source: "project" });
+    if (c.kind !== "fileLifecycle") throw new Error(`expected fileLifecycle, got ${c.kind}`);
+    const [result] = runFileLifecycleChecks([c], [write("Dockerfile")]);
+    expect(result.status).toBe("FAIL");
   });
 });

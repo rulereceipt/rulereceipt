@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { join } from "node:path";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { loadRules } from "../src/rules.js";
 
@@ -106,6 +106,35 @@ describe("loadRules reads ~/.claude by default and extra homes only when configu
     const rules = loadRules(projectDir);
     expect(hasMarker(rules, "inline-global-marker", "global")).toBe(true);
     expect(hasMarker(rules, "imported-relative-marker", "global")).toBe(true);
+  });
+
+  // Regression for issue #52 "smaller thing 1" (henrymoustache): when the home
+  // directory is reached through a path that differs only by a symlink (macOS
+  // gives HOME as /var/... while cwd resolves to /private/var/...), the
+  // `dir === home` guards in projectLevels/enclosingGitRoot compared raw strings
+  // and never matched, so the home directory got walked as an ordinary project
+  // ancestor — and its global CLAUDE.md was read a SECOND time as a project rule.
+  // Fix: compare real paths. Here the home is reachable as a symlink; a global
+  // rule must appear exactly once, not twice.
+  it("does not double-count a global rule when home is reached via a symlinked path — issue #52", () => {
+    const realParent = realpathSync(mkdtempSync(join(tmpdir(), "rulereceipt-realpath-")));
+    const realHome = join(realParent, "home");
+    mkdirSync(realHome);
+    const symHome = join(realParent, "homelink");
+    symlinkSync(realHome, symHome);
+    homeState.current = symHome; // homedir() returns the symlinked path
+    try {
+      mkdirSync(join(realHome, ".git")); // home is itself a git repo
+      mkdirSync(join(realHome, ".claude"), { recursive: true });
+      writeFileSync(join(realHome, ".claude", "CLAUDE.md"), "## Rule\n- realpath-dup-marker\n");
+      const proj = join(realHome, "proj"); // cwd under home, no .git of its own
+      mkdirSync(proj);
+      const rules = loadRules(proj); // cwd is the REAL path, home is the symlink path
+      const count = rules.filter((r) => r.text.includes("realpath-dup-marker") || r.title.includes("realpath-dup-marker")).length;
+      expect(count).toBe(1);
+    } finally {
+      rmSync(realParent, { recursive: true, force: true });
+    }
   });
 
   it("still finds project-level CLAUDE.md alongside the standard global home", () => {
