@@ -44,6 +44,9 @@ run "false-accusation v4"       npx tsx scripts/false-accusation-rate.ts --froze
 # one command with one verdict — the same numbers anyone can reproduce from the
 # repo alone (benchmark/README.md).
 run "public reproduce benchmark" npm run --silent benchmark
+# Environment-isolated frozen-44 verdict signature, pinned in git. Skips cleanly
+# when the private snapshots are absent (CI / fresh clone). See scripts/frozen-sig.mjs.
+run "frozen-44 signature (isolated, pinned)" node scripts/frozen-sig.mjs
 run "surface count parity"      node scripts/surface-parity.mjs
 run "plugin manifest validate"  bash scripts/validate-plugin.sh
 run "release tarball install"   bash scripts/validate-release.sh
