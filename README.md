@@ -714,6 +714,18 @@ check. It's **in development**; email hello@rulereceipt.dev if you want to be
 told when it's ready. The local check (and the free
 `rulereceipt team preview <folder>` snapshot of exports you already have) stays free.
 
+### `team` commands
+
+The `team` subcommands are opt-in. Without a Team licence they do nothing over
+the network, so the free CLI stays 100% local.
+
+| Command | What it does | Network? |
+| --- | --- | --- |
+| `rulereceipt team preview <folder>` | Free, local. Merges `check --export` files from a folder into one HTML report (rules broken most, by whom, a day-by-day trend). Nothing is uploaded. | No |
+| `rulereceipt team login <key>` | Activate a Team licence key. Verified offline and stored locally (same as `rulereceipt activate`). | No |
+| `rulereceipt team status` | Show the stored licence (tier, seats, days left). Offline. | No |
+| `rulereceipt team push [--dry-run]` | With a valid licence, send **only per-rule counts** for the latest session (followed / broken / unclear, agent, UTC date, and salted hashes of the repo and developer). Never sends rule text, code, file paths, or transcripts. `--dry-run` prints the exact JSON and sends nothing. Off, and silent on the network, without a licence. | Only with a licence, and not on `--dry-run` |
+
 ## Contact
 
 Questions, bugs, or anything else — hello@rulereceipt.dev.
