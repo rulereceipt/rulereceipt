@@ -712,7 +712,7 @@ org-wide, hosted view with trends over time, history, cross-repo dashboards and
 compliance-ready exports — is a genuinely different product from the local
 check. It's **in development**; email hello@rulereceipt.dev if you want to be
 told when it's ready. The local check (and the free
-`rulereceipt team <folder>` snapshot of exports you already have) stays free.
+`rulereceipt team preview <folder>` snapshot of exports you already have) stays free.
 
 ## Contact
 

@@ -160,7 +160,7 @@ TEAMDIR="$WORK/teamdir"; mkdir -p "$TEAMDIR"
 (cd "$PT" && "$RR" check --transcript s.jsonl --export "$TEAMDIR/ada.json" --dev Ada >/dev/null 2>&1)
 check "export: written, no absolute path leaked"      '[ -f "$TEAMDIR/ada.json" ] && ! grep -q "$PT" "$TEAMDIR/ada.json"'
 check "export: carries the verdict + quoted evidence"  'grep -q "git push origin main" "$TEAMDIR/ada.json" && grep -q "\"status\": \"FAIL\"" "$TEAMDIR/ada.json"'
-(cd "$PT" && "$RR" team "$TEAMDIR" >/dev/null 2>&1)
+(cd "$PT" && "$RR" team preview "$TEAMDIR" >/dev/null 2>&1)
 check "team: merges exports into an HTML snapshot"     '[ -f "$TEAMDIR/team-report.html" ] && grep -q "team preview" "$TEAMDIR/team-report.html"'
 check "team: public snapshot has NO over-time trend"   '! grep -q "Breaks by day" "$TEAMDIR/team-report.html"'
 

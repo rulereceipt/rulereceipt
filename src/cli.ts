@@ -63,6 +63,8 @@ import { buildTeamExport, parseExport, mergeTeamExports, renderTeamHtml } from "
 import { applyVisibility } from "./visibility.js";
 import { teamPlanNote } from "./teamPlan.js";
 import { activateLicense } from "./license/activate.js";
+import { loadActiveEntitlement } from "./license/entitlement.js";
+import { runTeamPush } from "./team/push.js";
 import { buildHookPlan, renderHookPlan } from "./hookGen.js";
 import { buildAgentEnforcement, renderAgentEnforcement } from "./agentEnforce.js";
 import { gateOffer, hookIsInstalled } from "./report/gateOffer.js";
@@ -2318,7 +2320,23 @@ program
   });
 
 program
-  .command("team <folder>")
+  .command("activate <key>")
+  .description("activate a Team licence key — verifies it offline and stores the entitlement locally.")
+  .action((key: string) => {
+    const out = activateLicense(key);
+    console.log(out.message);
+    process.exitCode = out.exitCode;
+  });
+
+// Team tier. `team preview` is FREE and 100% LOCAL (merge exports → HTML, nothing
+// uploaded). `team login/status/push` are OPT-IN and licence-gated: inert without
+// a valid licence and no network call, so the free CLI stays 100% local.
+const team = program
+  .command("team")
+  .description("Team tier: `preview` (free, local HTML from your exports) and the opt-in, licence-gated `login`/`status`/`push`. Nothing goes over the network without a licence.");
+
+team
+  .command("preview <folder>")
   .description("team preview (local, free): merge the export files in <folder> (each from `check --export`) into one HTML report — rules broken most, by whom, a day-by-day trend. Nothing is uploaded; no server, no account.")
   .option("-o, --out <path>", "where to write the HTML (default: <folder>/team-report.html)")
   .action((folder: string, opts: { out?: string }) => {
@@ -2349,13 +2367,45 @@ program
     console.log(`\n${teamPlanNote()}`);
   });
 
-program
-  .command("activate <key>")
-  .description("activate a Team licence key — verifies it offline and stores the entitlement locally.")
+team
+  .command("login <key>")
+  .description("activate a Team licence key (same as `rulereceipt activate`) — verifies offline, stores locally.")
   .action((key: string) => {
     const out = activateLicense(key);
     console.log(out.message);
     process.exitCode = out.exitCode;
+  });
+
+team
+  .command("status")
+  .description("show your Team licence status (tier, seats, days left) — offline, no network.")
+  .action(() => {
+    const ent = loadActiveEntitlement();
+    if (!ent) {
+      console.log("No active Team licence. The free CLI is fully local; run `rulereceipt team login <key>` to enable Team features.");
+      return;
+    }
+    console.log(`Team licence active: ${ent.tier} · ${ent.seats} seats · ${ent.daysLeft} day(s) left · ${ent.mode}.`);
+  });
+
+team
+  .command("push")
+  .description(
+    "Send ONLY per-rule counts (followed/broken/unclear, agent, UTC date, salted repo + developer hashes) for the latest session to your team dashboard. Opt-in; off without a licence; never sends rule text, code, paths, or transcripts. --dry-run prints the exact payload and sends nothing."
+  )
+  .option("--dry-run", "print the EXACT JSON that would be sent, and send nothing")
+  .action(async (opts: { dryRun?: boolean }) => {
+    const out = await runTeamPush({ cwd: process.cwd(), dryRun: Boolean(opts.dryRun), cliVersion: pkg.version });
+    if (out.off) {
+      console.log(out.reason);
+      return;
+    }
+    if (out.payload && !out.sent) {
+      if (opts.dryRun) console.log("# dry-run — this is the EXACT payload; nothing was sent:");
+      console.log(JSON.stringify(out.payload, null, 2));
+    }
+    if (out.reason) console.log(out.reason);
+    if (out.sent) console.log(`Sent ${out.payload?.rules.length ?? 0} rule count rows to ${out.endpoint} (HTTP ${out.status}).`);
   });
 
 // Bare `rulereceipt` (no subcommand, no flags) runs history mode — the first-run
