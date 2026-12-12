@@ -1,7 +1,7 @@
 {
   "name": "rulereceipt",
   "version": "0.1.122",
-  "description": "Did it push straight to main? Touch a file you told it never to? RuleReceipt checks the finished session against your CLAUDE.md / AGENTS.md rules and marks each followed, broken, or can't-tell, with the exact line as proof. Reads sessions from Claude Code, OpenAI Codex, GitHub Copilot CLI, Cursor, Google Antigravity, OpenCode, Cline and Devin Desktop; also reads Cursor, Copilot, Windsurf and Gemini rules files. Runs locally, nothing uploaded.",
+  "description": "Did it push straight to main? Touch a file you told it never to? RuleReceipt checks the finished session against your CLAUDE.md / AGENTS.md rules and marks each followed, broken, or can't-tell, with the exact line as proof. Reads sessions from Claude Code, OpenAI Codex, GitHub Copilot CLI, Cursor, Google Antigravity, OpenCode, Cline and Devin Desktop; also reads Cursor, Copilot, Windsurf and Gemini rules files. Free CLI runs locally, nothing uploaded; the opt-in Team plan sends only counts, never code or transcripts.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/rulereceipt/rulereceipt.git"

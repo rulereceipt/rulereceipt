@@ -640,6 +640,16 @@ real distinct-install counts are knowable, nothing else. None of them fire
 unless you explicitly pass the flag, and `DO_NOT_TRACK=1` /
 `RULERECEIPT_NO_TELEMETRY=1` forces telemetry off even if you do.
 
+**Free CLI: nothing leaves your machine. Team plan (opt-in): sends only
+counts, never code or transcripts.** The paid Team plan adds one command,
+`rulereceipt team push`, that sends your latest session as per-rule counts
+only — followed / broken / unclear, the agent, the date, and *salted hashes*
+of your repo and developer id — to your team's dashboard. It never sends rule
+text, code, file paths, or transcripts, it is off (and makes no network call)
+without a Team licence, and `team push --dry-run` prints the exact payload and
+sends nothing. See [the exact payload](#team-commands). The free CLI stays
+100% local.
+
 **Never writes anything you didn't ask for.** RuleReceipt never modifies
 `.claude/settings.json` and installs no hooks. No automatic hooks, ever, in
 v1 — it runs only when you type the command.

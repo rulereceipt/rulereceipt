@@ -23,6 +23,18 @@ Worth knowing when assessing risk:
 - Plain `rulereceipt check` makes no network calls. `--llm`, `--share`,
   and `--telemetry` are separate, off-by-default opt-ins.
 
+## Free CLI vs. Team plan: what is sent
+
+- **Free CLI: nothing leaves your machine.** The free command-line tool runs
+  entirely locally. Code, rules, and transcripts never leave your computer.
+- **Team plan (opt-in): sends only counts, never code or transcripts.** The
+  paid Team plan adds `rulereceipt team push`, which sends your latest
+  session as per-rule counts only — followed / broken / unclear, the agent,
+  the date, and salted hashes of your repo and developer id. It never sends
+  rule text, code, file paths, or transcripts. It is off and makes no network
+  call without a Team licence, and `rulereceipt team push --dry-run` prints
+  the exact payload and sends nothing.
+
 ## Known limitation, stated plainly
 
 The session transcript is a file on your own machine. Anyone with access
