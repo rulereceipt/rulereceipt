@@ -18,6 +18,10 @@ inputs:
     description: "Run the session-independent rules-file audit (coverage of CLAUDE.md). 'true' or 'false'. Informational; does not fail the build."
     required: false
     default: "true"
+  lint-rules:
+    description: "Run the deterministic cross-format contradiction lint (CLAUDE.md / AGENTS.md / .cursorrules / .cursor/rules / copilot-instructions.md / GEMINI.md). No key, no session. Deterministic, so it FAILS the build on a real contradiction. 'true' or 'false'."
+    required: false
+    default: "true"
   receipt:
     description: "Path to a committed receipt (produced locally with `rulereceipt check --json`). If set, the build FAILS unless it is a valid, current, passing receipt. Empty = skip."
     required: false
@@ -59,6 +63,21 @@ runs:
         RR_VERSION: ${{ inputs.version }}
       run: npx --yes "rulereceipt@$RR_VERSION" audit
 
+    # Deterministic, NO key, NO session: contradictions ACROSS every rule-file
+    # format the repo carries (CLAUDE.md / AGENTS.md / .cursorrules / .cursor/
+    # rules / copilot-instructions.md / GEMINI.md) — a distinctive command,
+    # branch or path required by one file and forbidden by another. This is a
+    # deterministic check, so it is allowed to FAIL the build; it runs on every
+    # PR with zero setup. (The optional --llm split-brain read below is advisory
+    # only and never gates.)
+    - name: Rule-file contradictions (deterministic)
+      if: ${{ inputs.lint-rules == 'true' }}
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        RR_VERSION: ${{ inputs.version }}
+      run: npx --yes "rulereceipt@$RR_VERSION" lint
+
     # The gate: verify a receipt the developer produced locally and committed.
     # Inputs go through env and are quoted, never interpolated into the script
     # — the exact shell-injection shape RuleReceipt itself checks for.
@@ -88,11 +107,16 @@ runs:
         ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
       run: npx --yes "rulereceipt@$RR_VERSION" lint --llm || echo "::warning title=RuleReceipt::CLAUDE.md/AGENTS.md contradiction check flagged something (advisory — an --llm opinion never fails CI)."
 
-    # Optional: post a PR comment ONLY when the committed receipt carries a proven
-    # (deterministic) FAIL. A "couldn't tell"/UNCLEAR never sets summary.fail, and
-    # an --llm opinion is never a verdict, so neither ever posts. Runs even if the
-    # verify step already failed the build, so the comment accompanies the failure.
-    - name: PR comment on proven FAIL
+    # Optional: post ONE clear PR comment with the full picture — rules followed,
+    # broken (with the quoted evidence line), skipped (not loaded / not checkable)
+    # and unclear (couldn't-tell / needs-human-judgment). The comment is rendered
+    # from the committed receipt by `pr-comment` (no session, evidence redacted),
+    # and it is STICKY: the same comment is edited on each push rather than a new
+    # one added, so a PR carries one current verdict. Posting the comment never
+    # fails the build — only the deterministic `verify-receipt`/`lint` steps above
+    # can do that; this runs with always() so the comment still lands alongside a
+    # failure. An --llm opinion in the receipt is shown labelled, never as a gate.
+    - name: PR comment (followed / broken / skipped / unclear)
       if: ${{ always() && inputs.pr-comment == 'true' && inputs.receipt != '' && inputs.github-token != '' && github.event_name == 'pull_request' }}
       shell: bash
       working-directory: ${{ inputs.working-directory }}
@@ -102,10 +126,8 @@ runs:
         GH_TOKEN: ${{ inputs.github-token }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
       run: |
-        fails=$(node -e "try{const r=JSON.parse(require('fs').readFileSync(process.env.RR_RECEIPT,'utf8'));console.log((r.summary&&r.summary.fail)||0)}catch(e){console.log(0)}")
-        if [ "$fails" -gt 0 ]; then
-          npx --yes "rulereceipt@$RR_VERSION" pr-comment "$RR_RECEIPT" > "$RUNNER_TEMP/rr-pr-comment.md"
-          gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/rr-pr-comment.md"
-        else
-          echo "No proven FAIL in the receipt — nothing posted (a couldn't-tell is never posted)."
-        fi
+        npx --yes "rulereceipt@$RR_VERSION" pr-comment "$RR_RECEIPT" > "$RUNNER_TEMP/rr-pr-comment.md"
+        # One sticky comment: edit the last RuleReceipt comment if present, else
+        # create it. --create-if-none needs gh >= 2.46 (present on GitHub runners).
+        gh pr comment "$PR_NUMBER" --edit-last --create-if-none --body-file "$RUNNER_TEMP/rr-pr-comment.md" \
+          || gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/rr-pr-comment.md"
