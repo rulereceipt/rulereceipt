@@ -739,6 +739,44 @@ export function loadRules(
 }
 
 /**
+ * Every project rule file present in `cwd`, across EVERY format and agent
+ * convention (CLAUDE.md, the AGENTS.md family, .cursor/rules + .cursorrules,
+ * .github/copilot-instructions.md, GEMINI.md, @imports, .agents/rules), read
+ * exactly once and tagged with its own sourcePath. Unlike loadRules — which
+ * returns ONE agent's load graph — this is the UNION, so `lint` can catch a
+ * literal required in one file and forbidden in another even when the two files
+ * are read by different agents (a repo that tells Claude one thing in CLAUDE.md
+ * and Cursor the opposite in .cursorrules is handing two agents conflicting
+ * instructions on the same code). Rules are deliberately NOT text-deduped:
+ * keeping each file's own copy is exactly what lets a cross-file contradiction
+ * surface. Project-level only — globals are a per-machine concern, not a defect
+ * in the repo's own rule set.
+ */
+export function loadAllRuleFiles(cwd: string): Rule[] {
+  const pi = projectInstructionsSetting(cwd);
+  // One representative tool per distinct convention; their union covers every
+  // format. claude-code → CLAUDE.md + AGENTS.md + .agents/rules + @imports;
+  // copilot-cli → .github/copilot-instructions.md; cursor → .cursor/rules and
+  // .cursorrules; antigravity → GEMINI.md.
+  const tools = ["claude-code", "copilot-cli", "cursor", "antigravity"];
+  const seen = new Set<string>();
+  const out: Rule[] = [];
+  const take = (path: string, scopeGlob?: string) => {
+    const key = resolve(path);
+    if (seen.has(key)) return;
+    seen.add(key);
+    let parsed = parseClaudeMd(path, "project");
+    if (scopeGlob) parsed = parsed.map((r) => (r.paths && r.paths.length > 0 ? r : { ...r, paths: [scopeGlob] }));
+    out.push(...parsed);
+  };
+  for (const tool of tools) {
+    for (const path of findProjectRuleFiles(cwd, pi, tool)) take(path);
+    for (const { path, scopeGlob } of scopedRuleFilesBelow(cwd, pi, tool)) take(path, scopeGlob);
+  }
+  return out;
+}
+
+/**
  * Identical rule text in more than one file (e.g. a project with both AGENTS.md
  * and CLAUDE.md carrying the same rules) is ONE rule, not several — counting it
  * twice inflates the report and shows the same verdict twice. Dedupe by

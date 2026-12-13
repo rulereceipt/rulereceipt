@@ -23,7 +23,7 @@ import { adviseRules } from "./checkability.js";
 import { shadowedAgentsMd } from "./shadowedAgents.js";
 import { auditSessions, renderComplianceReport } from "./report/complianceReport.js";
 import { auditProject, renderProjectAudit } from "./audit.js";
-import { runHealth, renderHealth } from "./health.js";
+import { runHealth, renderHealth, crossFileContradictions } from "./health.js";
 import { evaluateSession } from "./evaluate.js";
 import { detectGuardTamper, renderGuardTamper } from "./checks/guardTamper.js";
 import { detectShadowSignals, renderShadowSignals, type ShadowFinding } from "./checks/shadowSignals.js";
@@ -1264,57 +1264,86 @@ async function runRules(opts: { include?: string; exclude?: string; clear?: stri
 
 async function runLint(markdown: boolean, llm: boolean) {
   const cwd = process.cwd();
+
+  // Deterministic, no key, EVERY format: a distinctive literal required by one
+  // rule file and forbidden by another, across CLAUDE.md / AGENTS.md /
+  // .cursorrules / .cursor/rules / copilot-instructions.md / GEMINI.md. Being
+  // deterministic, this is allowed to gate CI (the same class as `check`'s FAIL).
+  const cross = crossFileContradictions(cwd);
+  const filesWord = `${cross.filesExamined} rule file${cross.filesExamined === 1 ? "" : "s"}`;
+  const fileNames = (f: { rules?: { sourcePath?: string }[] }): string[] => {
+    const names = new Set<string>();
+    for (const r of f.rules ?? []) if (r.sourcePath) names.add(basename(r.sourcePath));
+    return [...names];
+  };
+
+  if (cross.findings.length > 0) {
+    process.exitCode = 1;
+    if (markdown) {
+      const lines = [`## Rule-file contradictions across all formats (${filesWord})`, ""];
+      for (const f of cross.findings) {
+        lines.push(`- **\`${f.subject}\`** — ${f.message}`);
+        const names = fileNames(f);
+        if (names.length) lines.push(`  Between: ${names.join(" and ")}`);
+      }
+      console.log(lines.join("\n"));
+    } else {
+      console.log(`Found ${cross.findings.length} contradiction${cross.findings.length === 1 ? "" : "s"} across ${filesWord}:\n`);
+      for (const f of cross.findings) {
+        const names = fileNames(f);
+        console.log(`- \`${f.subject}\`${names.length ? ` (${names.join(" vs ")})` : ""}: ${f.message}\n`);
+      }
+    }
+  } else {
+    console.log(
+      cross.filesExamined === 0
+        ? "No rule files found in this directory, so there is nothing to compare."
+        : `No contradictions found across ${filesWord} (all formats).`
+    );
+  }
+
+  // Deeper, judgment-based split-brain between CLAUDE.md and AGENTS.md. Opt-in
+  // behind --llm and ADVISORY ONLY: an --llm opinion NEVER changes the exit code
+  // (product rule — only a deterministic check may fail a build). Without the
+  // flag, nothing is sent anywhere.
   const claudeMdPath = join(cwd, "CLAUDE.md");
   const agentsMdPath = join(cwd, "AGENTS.md");
-  const claudeMdRules = parseClaudeMd(claudeMdPath, "project");
-  const agentsMdRules = parseClaudeMd(agentsMdPath, "project");
-
+  if (!llm) {
+    if (existsSync(claudeMdPath) && existsSync(agentsMdPath)) {
+      console.log(
+        "\nFor a deeper semantic check between CLAUDE.md and AGENTS.md (beyond literal contradictions), run `lint --llm` — opt-in and advisory; it sends both rule sets to your own Anthropic key and never fails the build."
+      );
+    }
+    return;
+  }
   if (!existsSync(claudeMdPath) || !existsSync(agentsMdPath)) {
     console.log(
-      "Split-brain check needs both a CLAUDE.md and an AGENTS.md in this directory to compare.\n" +
-        `Found: ${existsSync(claudeMdPath) ? "CLAUDE.md" : "no CLAUDE.md"}, ${existsSync(agentsMdPath) ? "AGENTS.md" : "no AGENTS.md"}.`
+      `\nThe --llm split-brain check compares CLAUDE.md and AGENTS.md; found ${existsSync(claudeMdPath) ? "CLAUDE.md" : "no CLAUDE.md"} and ${existsSync(agentsMdPath) ? "AGENTS.md" : "no AGENTS.md"}, so it was skipped.`
     );
     return;
   }
 
-  // Same opt-in discipline as `check --llm`: detecting a real contradiction
-  // needs actual reading comprehension across two files, there's no
-  // deterministic substitute for that — but it still shouldn't fire just
-  // because a key happens to be present. Explicit --llm, every time.
-  if (!llm) {
-    console.log("Split-brain detection needs judgment across both files — run with --llm to check (opt-in: sends both rule sets to your own configured Anthropic key).");
-    return;
-  }
-
-  const result = await findSplitBrainConflicts(claudeMdRules, agentsMdRules);
-
+  const result = await findSplitBrainConflicts(parseClaudeMd(claudeMdPath, "project"), parseClaudeMd(agentsMdPath, "project"));
   if (!result.ran) {
-    console.log(`Could not run the split-brain check: ${result.reason}`);
+    console.log(`\nCould not run the --llm split-brain check: ${result.reason}`);
     return;
   }
-
   if (result.conflicts.length === 0) {
-    console.log("No contradictions found between CLAUDE.md and AGENTS.md.");
+    console.log("\nNo further CLAUDE.md/AGENTS.md conflicts found by the --llm check.");
     return;
   }
 
-  // A contradiction between the two rule files is a real defect, not just
-  // information: it means the agent is being given conflicting instructions.
-  // Exit non-zero so CI (and the GitHub Action) can gate on it, the same way
-  // `check` exits 1 on a FAIL.
-  process.exitCode = 1;
-
+  // ADVISORY — an --llm opinion is never a verdict, so the exit code is left
+  // untouched here (contrast the deterministic block above, which may gate).
   if (markdown) {
-    const lines = ["## CLAUDE.md vs AGENTS.md — contradictions found", ""];
+    console.log("\n## CLAUDE.md vs AGENTS.md — possible conflicts (advisory, --llm opinion — does not fail the build)");
     for (const c of result.conflicts) {
-      lines.push(`- **CLAUDE.md: "${c.claudeMdRule.title}"** vs **AGENTS.md: "${c.agentsMdRule.title}"**`);
-      lines.push(`  ${c.explanation}`);
+      console.log(`- **CLAUDE.md: "${c.claudeMdRule.title}"** vs **AGENTS.md: "${c.agentsMdRule.title}"**`);
+      console.log(`  ${c.explanation}`);
     }
-    console.log(lines.join("\n"));
     return;
   }
-
-  console.log(`Found ${result.conflicts.length} contradiction${result.conflicts.length === 1 ? "" : "s"} between CLAUDE.md and AGENTS.md:\n`);
+  console.log(`\nThe --llm check flagged ${result.conflicts.length} possible CLAUDE.md/AGENTS.md conflict${result.conflicts.length === 1 ? "" : "s"} (advisory — an opinion, does not fail the build):`);
   for (const c of result.conflicts) {
     console.log(`- CLAUDE.md: "${c.claudeMdRule.title}"  vs  AGENTS.md: "${c.agentsMdRule.title}"`);
     console.log(`  ${c.explanation}\n`);
@@ -1461,9 +1490,11 @@ program
 
 program
   .command("lint")
-  .description("Find contradictions between this project's CLAUDE.md and AGENTS.md")
+  .description(
+    "Find contradictions ACROSS every rule-file format this repo carries — CLAUDE.md, AGENTS.md, .cursorrules / .cursor/rules, .github/copilot-instructions.md and GEMINI.md — where one file requires a distinctive command/branch/path that another forbids (two agents given conflicting instructions on the same code). Deterministic and no API key; exits 1 when a contradiction is found so CI can gate on it. --llm adds an opt-in, advisory split-brain read between CLAUDE.md and AGENTS.md that never fails the build."
+  )
   .option("--markdown", "output as markdown, for pasting into a PR or issue comment")
-  .option("--llm", "opt-in: run the actual contradiction check using your own Anthropic key. Without this flag, nothing is sent anywhere.")
+  .option("--llm", "opt-in: ALSO run the advisory semantic split-brain check between CLAUDE.md and AGENTS.md using your own Anthropic key (an opinion; never changes the exit code). Without this flag, nothing is sent anywhere.")
   .action((opts) => {
     runLint(Boolean(opts.markdown), Boolean(opts.llm)).catch((err) => {
       console.error("Something went wrong:", err instanceof Error ? err.message : err);

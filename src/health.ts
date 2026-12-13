@@ -3,6 +3,7 @@ import { dirname, isAbsolute, join, parse, resolve } from "node:path";
 import { classifyRule, type DeterministicPolarity } from "./checks/classify.js";
 import { ruleFingerprint } from "./overrides.js";
 import { importTargetsDetailed } from "./parsers/imports.js";
+import { loadAllRuleFiles } from "./rules.js";
 import type { Rule } from "./types.js";
 
 /**
@@ -180,6 +181,28 @@ export function findContradictions(rules: Rule[]): HealthFinding[] {
     });
   }
   return findings;
+}
+
+/**
+ * Deterministic contradictions ACROSS every rule-file format a repo carries.
+ * Loads the union of CLAUDE.md / AGENTS.md / .cursorrules / .cursor/rules /
+ * copilot-instructions.md / GEMINI.md (each rule tagged with its own file) and
+ * runs the same require-vs-forbid finder used within a single file. This is the
+ * engine behind `lint`: it needs no API key, fires only on a distinctive literal
+ * required by one rule and forbidden by another, and — being deterministic — is
+ * allowed to gate CI. Only CONTRADICTIONS are reported: duplicate rules across
+ * formats are usually intentional mirroring (so each agent gets them), not a
+ * defect, so they are left to `health`.
+ */
+export interface CrossFileReport {
+  findings: HealthFinding[];
+  filesExamined: number;
+}
+export function crossFileContradictions(cwd: string): CrossFileReport {
+  const rules = loadAllRuleFiles(cwd);
+  const files = new Set<string>();
+  for (const r of rules) if (r.sourcePath) files.add(r.sourcePath);
+  return { findings: findContradictions(rules), filesExamined: files.size };
 }
 
 /** Two or more rules with byte-identical normalised content. */
