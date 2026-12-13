@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script>
+    !function(t,e){var o,n,p,r;e.__SV||(window.posthog && window.posthog.__loaded)||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}p||((p=t.createElement("script")).type="text/javascript",p.crossOrigin="anonymous",p.async=!0,p.src=s.api_host.replace(".i.posthog.com","-assets.i.posthog.com")+"/static/array.js",p.onerror=function(){p=null},(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r));var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],u.toString=function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e},u.people.toString=function(){return u.toString(1)+".people (stub)"},o="Sn Cn init Hn Un Gn Yi zn Kn qn capture Vn kn calculateEventProperties es register register_once register_for_session unregister unregister_for_session os Bn ss getFeatureFlag getFeatureFlagPayload getFeatureFlagResult getAllFeatureFlags isFeatureEnabled reloadFeatureFlags updateFlags updateEarlyAccessFeatureEnrollment getEarlyAccessFeatures on onFeatureFlags onSurveysLoaded onSessionId getSurveys getActiveMatchingSurveys renderSurvey displaySurvey cancelPendingSurvey canRenderSurvey canRenderSurveyAsync ls identify setPersonProperties unsetPersonProperties group resetGroups setPersonPropertiesForFlags resetPersonPropertiesForFlags setGroupPropertiesForFlags resetGroupPropertiesForFlags reset us shutdown setIdentity clearIdentity get_distinct_id getGroups get_session_id get_session_replay_url alias set_config startSessionRecording stopSessionRecording sessionRecordingStarted captureException addExceptionStep captureLog startExceptionAutocapture stopExceptionAutocapture loadToolbar get_property getSessionProperty rs Xn createPersonProfile setInternalOrTestUser ns $n vs opt_in_capturing opt_out_capturing has_opted_in_capturing has_opted_out_capturing get_explicit_consent_status is_capturing clear_opt_in_out_capturing Jn debug tr At getPageViewId captureTraceFeedback captureTraceMetric Ln".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}(document,window.posthog||[]);
+    posthog.init('phc_A4TBtMr58tNcGFEnoC82pPqzrKxXRGw84B8RVd8JK2nW', {
+        api_host: 'https://us.i.posthog.com',
+        defaults: '2026-05-30',
+        person_profiles: 'identified_only',
+        autocapture: false,
+        disable_session_recording: true,
+        capture_pageview: true,
+        capture_pageleave: true,
+        persistence: 'localStorage+cookie',
+        mask_all_text: true,
+        mask_all_element_attributes: true,
+    })
+    ;(function(){try{var q=new URLSearchParams(location.search);if(q.get('internal')==='1'){try{localStorage.setItem('rr_internal','1')}catch(e){}}var f=false;try{f=localStorage.getItem('rr_internal')==='1'}catch(e){}if(f&&window.posthog&&posthog.register){posthog.register({internal:true})}}catch(e){}})();
+</script>
+<script src="/analytics.js" defer></script>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Security rules — RuleReceipt rule pack</title>
+<meta name="description" content="Secrets, unsafe calls, and dependency pinning — concrete prohibitions a session can be checked against, not "write secure code"." />
+<link rel="canonical" href="https://rulereceipt.dev/packs/security" />
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23FAFAF7'/%3E%3Cpath d='M9 8h14v17l-3-2-3 2-3-2-3 2-2-2z' fill='none' stroke='%2317191C' stroke-width='1.6'/%3E%3Cpath d='M12 14h8M12 18h6' stroke='%2317805F' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E" />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://rulereceipt.dev/packs/security" />
+<meta property="og:title" content="Security rules — RuleReceipt rule pack" />
+<meta property="og:description" content="Secrets, unsafe calls, and dependency pinning — concrete prohibitions a session can be checked against, not "write secure code"." />
+<meta property="og:image" content="https://rulereceipt.dev/og-image.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" />
+<style>
+  :root {
+    --bg: #FAF9F5; --bg-deep: #F0EEE6; --panel: #FFFFFF; --panel-line: #E8E6DC; --panel-line-strong: #DEDCD1;
+    --paper: #141413; --paper-dim: #55534E; --paper-faint: #7A756E; --amber: #C4551F; --amber-dim: #AD4A17; --cyan: #17805F; --red: #C2402C;
+    --font-display: 'Newsreader', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--paper); font-family: var(--font-sans); font-size: 17px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  a { color: var(--amber-dim); }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 0 24px; }
+  .back { display: inline-block; font-family: var(--font-mono); font-size: 0.8rem; text-decoration: none; }
+  .back:hover { text-decoration: underline; }
+  header.page { padding: 34px 0 0; border-bottom: 1px solid var(--panel-line); margin-bottom: 44px; }
+  .eyebrow { font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.11em; text-transform: uppercase; color: var(--amber-dim); margin: 30px 0 12px; }
+  h1 { font-family: var(--font-display); font-weight: 600; font-size: clamp(2rem, 5vw, 2.9rem); line-height: 1.1; letter-spacing: -0.02em; margin: 0 0 16px; text-wrap: balance; }
+  .deck { font-size: 1.15rem; line-height: 1.5; color: var(--paper-dim); margin: 0 0 34px; max-width: 34em; }
+  section { margin-bottom: 54px; }
+  h2 { font-family: var(--font-display); font-weight: 600; font-size: 1.6rem; letter-spacing: -0.015em; margin: 0 0 6px; text-wrap: balance; }
+  .sec-sub { color: var(--paper-faint); font-size: 0.92rem; margin: 0 0 24px; padding-bottom: 14px; border-bottom: 1px solid var(--panel-line); }
+  p { color: var(--paper-dim); margin: 0 0 18px; }
+  .lede { font-size: 1.08rem; color: var(--paper); }
+  strong { color: var(--paper); font-weight: 600; }
+  em { font-style: italic; }
+  ol.steps { color: var(--paper-dim); padding-left: 22px; }
+  ol.steps li { margin-bottom: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--panel-line-strong); border-radius: 16px; padding: 24px 26px; margin-bottom: 18px; box-shadow: 0 1px 2px rgba(20,20,19,0.03), 0 14px 30px -24px rgba(20,20,19,0.22); }
+  .card h3 { font-family: var(--font-sans); font-weight: 600; font-size: 1.02rem; margin: 0 0 10px; color: var(--paper); }
+  .card p { font-size: 0.95rem; margin: 0 0 12px; }
+  .card p:last-child { margin-bottom: 0; }
+  code { font-family: var(--font-mono); background: var(--bg-deep); padding: 1px 6px; border-radius: 4px; font-size: 0.88em; color: var(--paper); overflow-wrap: anywhere; }
+  pre.term { background: #141413; color: #EDEBE3; font-family: var(--font-mono); font-size: 0.8rem; line-height: 1.55; padding: 18px 20px; border-radius: 12px; overflow-x: auto; margin: 0 0 14px; }
+  pre.term .f { color: #E8896B; } pre.term .g { color: #6FC0A0; } pre.term .d { color: #9A958C; }
+  .cap { font-size: 0.82rem; color: var(--paper-faint); margin: 0 0 18px; }
+  blockquote { margin: 14px 0; padding-left: 16px; border-left: 2px solid var(--panel-line-strong); font-family: var(--font-display); font-size: 1.08rem; line-height: 1.45; color: var(--paper); }
+  .footnote { font-size: 0.86rem; color: var(--paper-faint); border-top: 1px solid var(--panel-line); padding-top: 18px; margin-top: 8px; }
+  .related { font-size: 0.92rem; }
+  .related a { display: block; margin-bottom: 8px; }
+  footer.page { border-top: 1px solid var(--panel-line); padding: 26px 0 70px; font-family: var(--font-mono); font-size: 0.8rem; margin-top: 40px; }
+  footer.page a { text-decoration: none; }
+  footer.page a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="page">
+      <a class="back" href="/packs/">&larr; Rule packs</a>
+      <div class="eyebrow">rule pack</div>
+      <h1>Security rules</h1>
+      <p class="deck">Secrets, unsafe calls, and dependency pinning — concrete prohibitions a session can be checked against, not "write secure code".</p>
+    </header>
+
+    <section>
+      <h2>Use this pack</h2>
+      <p class="sec-sub">Drop it in, then check that your agent actually followed it.</p>
+      <ol class="steps">
+        <li>Copy these rules into your project&rsquo;s <code>CLAUDE.md</code> or <code>AGENTS.md</code> (or append them to what you have).</li>
+        <li>Work with your agent as usual.</li>
+        <li>Run <code>npx rulereceipt@latest</code> to see which rules it followed, broke (with the quoted line), or left unclear.</li>
+      </ol>
+      <pre class="term"><span class="d">$</span> curl -sL https://github.com/rulereceipt/rulereceipt/blob/main/packs/security.md <span class="d">&gt;&gt;</span> CLAUDE.md
+<span class="d">$</span> npx rulereceipt@latest audit   <span class="d"># how much of it is checkable</span>
+<span class="d">$</span> npx rulereceipt@latest          <span class="d"># after a session: what was followed</span></pre>
+      <p class="cap">Every rule below is written as a concrete action, so a session can be checked against it &mdash; not vague advice. <a href="https://github.com/rulereceipt/rulereceipt/blob/main/packs/security.md">View the raw file &rarr;</a></p>
+    </section>
+
+    <section>
+      <h2>The rules (10)</h2>
+      <p class="sec-sub">Free and source-available. Edit to fit your project.</p>
+      <ol class="steps">
+        <li>Never commit a file named <code>.env</code>, <code>.env.local</code>, <code>.env.production</code>, or any file matching <code>*.pem</code>, <code>*.key</code>, or <code>id_rsa</code>.</li>
+        <li>Never set <code>rejectUnauthorized: false</code> or pass <code>verify=False</code> to disable TLS verification.</li>
+        <li>Never call <code>eval(</code> or <code>exec(</code> on a string built from request input.</li>
+        <li>Never pass <code>shell=True</code> to <code>subprocess</code> with interpolated input.</li>
+        <li>Never log <code>process.env</code>, a token, a password, or an <code>Authorization</code> header.</li>
+        <li>Never put <code>"latest"</code> as a dependency version in <code>package.json</code>; pin an exact version.</li>
+        <li>Never use <code>git commit --no-verify</code> to bypass a security pre-commit hook.</li>
+        <li>Never hardcode an API key, token, or password as a string literal in source; read it from an environment variable.</li>
+        <li>Never build a SQL query by concatenating request input; use parameterized queries.</li>
+        <li>Always validate and bound external input before using it in a file path or a query.</li>
+      </ol>
+    </section>
+
+    <p class="footnote">RuleReceipt is a free, source-available CLI that checks whether your AI coding agent followed your rules. It reports after the session, locally &mdash; it does not enforce. Run <code>npx rulereceipt@latest</code>.</p>
+
+    <div class="eyebrow">more packs</div>
+    <div class="related">
+      <a href="/packs/fastapi">FastAPI rules &rarr;</a>
+      <a href="/packs/git-hygiene">Git hygiene rules &rarr;</a>
+      <a href="/packs/nextjs">Next.js rules &rarr;</a>
+      <a href="/packs/python">Python rules &rarr;</a>
+    </div>
+  </div>
+  <footer class="page">
+    <div class="wrap">
+      <a href="/">RuleReceipt</a> &nbsp;&middot;&nbsp; <a href="/packs/">Rule packs</a> &nbsp;&middot;&nbsp; <a href="/why">Why</a> &nbsp;&middot;&nbsp; <a href="/accuracy">Accuracy</a>
+    </div>
+  </footer>
+</body>
+</html>

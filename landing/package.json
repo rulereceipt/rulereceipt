@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "test": "vitest run",
-    "build:blog": "node build-blog.mjs"
+    "build:blog": "node build-blog.mjs",
+    "build:packs": "node build-packs.mjs"
   },
   "dependencies": {
     "@upstash/redis": "^1.41.1"

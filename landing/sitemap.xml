@@ -42,4 +42,28 @@
   <url>
     <loc>https://rulereceipt.dev/guides/agents-md-claude-md-rule-compliance-for-teams</loc>
   </url>
+  <url>
+    <loc>https://rulereceipt.dev/packs/</loc>
+  </url>
+  <url>
+    <loc>https://rulereceipt.dev/packs/nextjs</loc>
+  </url>
+  <url>
+    <loc>https://rulereceipt.dev/packs/react</loc>
+  </url>
+  <url>
+    <loc>https://rulereceipt.dev/packs/python</loc>
+  </url>
+  <url>
+    <loc>https://rulereceipt.dev/packs/fastapi</loc>
+  </url>
+  <url>
+    <loc>https://rulereceipt.dev/packs/security</loc>
+  </url>
+  <url>
+    <loc>https://rulereceipt.dev/packs/testing</loc>
+  </url>
+  <url>
+    <loc>https://rulereceipt.dev/packs/git-hygiene</loc>
+  </url>
 </urlset>

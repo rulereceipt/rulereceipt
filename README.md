@@ -561,6 +561,16 @@ no-session case, trust remains until signed/attested receipts land; a
 self-signed receipt would not help (the author holds the key), so the honest
 closure is session re-verification where the session exists.
 
+### Rule packs
+
+Starter rules for common stacks — Next.js, React, Python, FastAPI, security,
+testing, git hygiene — written as concrete, checkable actions (not vague
+advice), so RuleReceipt can verify them. Browse [`packs/`](packs/) or
+<https://rulereceipt.dev/packs/>; drop one into your `CLAUDE.md` / `AGENTS.md`
+and run `rulereceipt audit` to see how much of it is checkable.
+
+Full GitHub Action setup, with a copy-paste workflow: [docs/github-action.md](docs/github-action.md).
+
 ## Install
 
 ```bash
