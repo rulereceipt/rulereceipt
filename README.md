@@ -641,8 +641,11 @@ reports "Can't tell", never a guess. Gaps we know about are safer than gaps we
 don't.
 
 **Nothing leaves your machine unless you ask.** Your code, rules, and
-session content never leave your computer, ever. Plain `rulereceipt check`
-makes no network calls unless you opt in (--share/--email/--llm/--telemetry/--check-updates). `--llm`, `--share`, and `--telemetry` are all
+session content never leave your computer unless you pass one of the opt-in
+flags below. Plain `rulereceipt check`
+makes no network calls; the opt-ins are --share/--email/--llm/--telemetry/--check-updates.
+With `--llm`, a **redacted** session summary (secrets, emails and home paths masked) and
+the rule text go to the Claude API using your own Anthropic key — nothing else, and only then. `--llm`, `--share`, and `--telemetry` are all
 separate, off-by-default opt-ins: `--llm` calls the Claude API using your
 own Anthropic key for rules that need judgment; `--share` sends aggregate
 pass/fail/unclear counts; `--telemetry` sends one random per-machine ID so
@@ -660,9 +663,12 @@ without a Team licence, and `team push --dry-run` prints the exact payload and
 sends nothing. See [the exact payload](#team-commands). The free CLI stays
 100% local.
 
-**Never writes anything you didn't ask for.** RuleReceipt never modifies
-`.claude/settings.json` and installs no hooks. No automatic hooks, ever, in
-v1 — it runs only when you type the command.
+**Never writes anything you didn't ask for.** RuleReceipt installs no hooks
+and writes nothing on its own — it runs only when you type the command, never
+automatically. The one exception is `rulereceipt protect`: only when you run it,
+and only after you confirm, it adds a PreToolUse guard and a Stop hook to
+`.claude/settings.json` — and `rulereceipt protect --undo` removes them
+byte-for-byte. Nothing is written to `settings.json` unless you run `protect`.
 
 Two commands write, both only when you invoke them: `check --html` writes the
 report to the path you name, and `rules --include/--exclude` records a

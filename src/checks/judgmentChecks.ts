@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { TranscriptEvent, CheckResult } from "../types.js";
 import type { JudgmentClassification } from "./classify.js";
+import { redact } from "../wrong.js";
 
 /**
  * The model every judgment verdict comes from.
@@ -64,7 +65,7 @@ interface Summary {
   truncated: boolean;
 }
 
-function summarizeEvents(events: TranscriptEvent[]): Summary {
+export function summarizeEvents(events: TranscriptEvent[]): Summary {
   const lines: string[] = [];
   for (const event of events) {
     if (event.kind === "text") {
@@ -75,7 +76,12 @@ function summarizeEvents(events: TranscriptEvent[]): Summary {
       lines.push(`[tool result${event.isError ? ", error" : ""}] ${event.content.slice(0, 300)}`);
     }
   }
-  const full = lines.join("\n");
+  // Redact BEFORE the transcript leaves for any model: tool inputs and results
+  // can carry .env values, API keys, tokens, emails and absolute home paths. The
+  // model (and the evidence quote it returns, which is validated against THIS
+  // text) only ever sees the masked form, so a secret never reaches the endpoint
+  // or the printed report. Same masking the shared export and `wrong` use.
+  const full = redact(lines.join("\n"));
   if (full.length <= MAX_TRANSCRIPT_CHARS) return { text: full, truncated: false };
 
   // Both ends. The start is where setup, instructions and early decisions
