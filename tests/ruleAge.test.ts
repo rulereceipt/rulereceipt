@@ -28,10 +28,10 @@ beforeEach(() => {
   git(["config", "user.email", "t@t.t"]);
   git(["config", "user.name", "t"]);
   writeFileSync(join(dir, "CLAUDE.md"), `# Rules\n\n${RULE_A}`);
-  git(["add", "CLAUDE.md"]);
+  git(["add", "-f", "CLAUDE.md"]); // -f: a user's global gitignore may list CLAUDE.md
   git(["commit", "-m", "add rule A"], "2026-01-01T00:00:00");
   writeFileSync(join(dir, "CLAUDE.md"), `# Rules\n\n${RULE_A}\n${RULE_B}`);
-  git(["add", "CLAUDE.md"]);
+  git(["add", "-f", "CLAUDE.md"]); // -f: a user's global gitignore may list CLAUDE.md
   git(["commit", "-m", "add rule B"], "2026-06-01T00:00:00");
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
