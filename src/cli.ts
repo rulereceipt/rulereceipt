@@ -65,6 +65,7 @@ import { teamPlanNote } from "./teamPlan.js";
 import { activateLicense } from "./license/activate.js";
 import { loadActiveEntitlement } from "./license/entitlement.js";
 import { runTeamPush } from "./team/push.js";
+import { runTeamPull } from "./team/pull.js";
 import { buildHookPlan, renderHookPlan } from "./hookGen.js";
 import { buildAgentEnforcement, renderAgentEnforcement } from "./agentEnforce.js";
 import { gateOffer, hookIsInstalled } from "./report/gateOffer.js";
@@ -2360,11 +2361,11 @@ program
   });
 
 // Team tier. `team preview` is FREE and 100% LOCAL (merge exports → HTML, nothing
-// uploaded). `team login/status/push` are OPT-IN and licence-gated: inert without
-// a valid licence and no network call, so the free CLI stays 100% local.
+// uploaded). `team login/status/push/pull` are OPT-IN and licence-gated: inert
+// without a valid licence and no network call, so the free CLI stays 100% local.
 const team = program
   .command("team")
-  .description("Team tier: `preview` (free, local HTML from your exports) and the opt-in, licence-gated `login`/`status`/`push`. Nothing goes over the network without a licence.");
+  .description("Team tier: `preview` (free, local HTML from your exports) and the opt-in, licence-gated `login`/`status`/`push`/`pull`. Nothing goes over the network without a licence.");
 
 team
   .command("preview <folder>")
@@ -2437,6 +2438,39 @@ team
     }
     if (out.reason) console.log(out.reason);
     if (out.sent) console.log(`Sent ${out.payload?.rules.length ?? 0} rule count rows to ${out.endpoint} (HTTP ${out.status}).`);
+  });
+
+team
+  .command("pull <pack>")
+  .description(
+    "Pull a shared rule pack your org published to the Team dashboard and write it locally. Opt-in; off without a licence (no network call); receives only your org's own rules text (never code or transcripts). Set RULERECEIPT_TEAM_URL to your Team service. --dry-run prints the exact URL it would fetch and fetches nothing; --out writes to a file instead of stdout."
+  )
+  .option("--dry-run", "print the EXACT URL that would be fetched, and fetch nothing")
+  .option("-o, --out <path>", "write the pack to this file instead of printing it")
+  .action(async (pack: string, opts: { dryRun?: boolean; out?: string }) => {
+    const out = await runTeamPull({ packId: pack, dryRun: Boolean(opts.dryRun) });
+    if (out.off) {
+      console.log(out.reason);
+      return;
+    }
+    if (opts.dryRun && out.url) {
+      console.log(`# dry-run — would GET (nothing fetched):\n${out.url}`);
+      return;
+    }
+    if (!out.fetched) {
+      console.log(out.reason ?? "Nothing fetched.");
+      process.exitCode = 1;
+      return;
+    }
+    const body = out.body ?? "";
+    if (opts.out) {
+      const outPath = resolve(process.cwd(), opts.out);
+      mkdirSync(dirname(outPath), { recursive: true });
+      writeFileSync(outPath, body.endsWith("\n") ? body : `${body}\n`);
+      console.log(`Pulled pack "${pack}" → ${outPath}. Review it, then copy the rules you want into your CLAUDE.md / AGENTS.md.`);
+    } else {
+      process.stdout.write(body.endsWith("\n") ? body : `${body}\n`);
+    }
   });
 
 // Bare `rulereceipt` (no subcommand, no flags) runs history mode — the first-run

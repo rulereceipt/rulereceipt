@@ -3,7 +3,7 @@
 // entitlement AND an explicit non-dry-run AND a configured endpoint) sends it.
 // Without a valid Team entitlement it is OFF and makes NO network call — the
 // free CLI stays 100% local. LLM is never used here (opinions never count).
-import { loadActiveEntitlement, type ActiveEntitlement } from "../license/entitlement.js";
+import { loadActiveEntitlement, loadStoredLicense, type ActiveEntitlement } from "../license/entitlement.js";
 import { buildTeamPayload, type TeamPayload } from "./payload.js";
 import { repoIdentity, developerEmail } from "./identity.js";
 import { loadRules } from "../rules.js";
@@ -34,6 +34,8 @@ export interface PushOptions {
   entitlement?: ActiveEntitlement | null;
   /** Trusted-key override forwarded to loadActiveEntitlement (tests). */
   keysOverride?: string[];
+  /** The raw signed licence to present as the bearer (tests). undefined ⇒ loadStoredLicense(). */
+  license?: string;
 }
 
 export interface PushOutcome {
@@ -81,16 +83,24 @@ export async function runTeamPush(opts: PushOptions): Promise<PushOutcome> {
   if (!endpoint) {
     return { off: false, payload, sent: false, reason: "No endpoint configured (set RULERECEIPT_TEAM_ENDPOINT). Payload built but NOT sent." };
   }
+  // The bearer is the FULL signed licence, not the order id — the server
+  // verifies its Ed25519 signature, so the token is unforgeable. (The order id
+  // is embedded and decodable in the payload; it is not a secret and must never
+  // be the credential.)
+  const authToken = opts.license ?? loadStoredLicense()?.license;
+  if (!authToken) {
+    return { off: false, payload, sent: false, reason: "Licence key not found locally — run `rulereceipt activate <key>` again." };
+  }
   const transport: Transport =
     opts.transport ??
-    (async (url, body, authToken) => {
+    (async (url, body, token) => {
       const r = await fetch(url, {
         method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${authToken}` },
+        headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
         body,
       });
       return { status: r.status };
     });
-  const res = await transport(endpoint, JSON.stringify(payload), ent.orderId);
+  const res = await transport(endpoint, JSON.stringify(payload), authToken);
   return { off: false, payload, sent: res.status >= 200 && res.status < 300, endpoint, status: res.status };
 }

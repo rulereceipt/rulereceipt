@@ -745,6 +745,7 @@ the network, so the free CLI stays 100% local.
 | `rulereceipt team login <key>` | Activate a Team licence key. Verified offline and stored locally (same as `rulereceipt activate`). | No |
 | `rulereceipt team status` | Show the stored licence (tier, seats, days left). Offline. | No |
 | `rulereceipt team push [--dry-run]` | With a valid licence, send **only per-rule counts** for the latest session (followed / broken / unclear, agent, UTC date, and salted hashes of the repo and developer). Never sends rule text, code, file paths, or transcripts. `--dry-run` prints the exact JSON and sends nothing. Off, and silent on the network, without a licence. | Only with a licence, and not on `--dry-run` |
+| `rulereceipt team pull <pack> [--out <path>] [--dry-run]` | With a valid licence, fetch a shared rule pack your org published to the Team dashboard (set `RULERECEIPT_TEAM_URL`) and write it locally. Receives **only your org's own rules text** — never code or transcripts. `--dry-run` prints the exact URL and fetches nothing. Off, and silent on the network, without a licence. | Only with a licence, and not on `--dry-run` |
 
 ## Contact
 

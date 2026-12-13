@@ -13,7 +13,7 @@ import { join, resolve } from "node:path";
  * tried to reach.
  *
  * The free path is: `check`, `audit`, `team preview`, `team status`, and
- * `team push` WITHOUT a licence (off, local). The paid `team push` WITH a
+ * `team push` / `team pull` WITHOUT a licence (off, local). The paid `team push` WITH a
  * licence is the only command allowed to reach the network, and it is not the
  * free path — it is covered by the team client's own tests. Decision (Shilpa,
  * 2026-12-12): a test fails if the free path ever makes a network call.
@@ -124,6 +124,19 @@ describe("the free path makes zero network calls", () => {
     const { code, attempts } = runUnderShim(["team", "push", "--dry-run"]);
     expect([0, 1]).toContain(code);
     expect(attempts, `team push --dry-run attempted network:\n${attempts}`).toBe("");
+  });
+
+  it("team pull touches no network without a licence (off)", () => {
+    // Even with a Team URL configured, no licence ⇒ off ⇒ no network. The env
+    // var is set to prove it's the licence gate stopping the call, not a missing URL.
+    const { code, attempts } = runUnderShim(["team", "pull", "backend"]);
+    expect(code).toBe(0);
+    expect(attempts, `team pull attempted network:\n${attempts}`).toBe("");
+  });
+
+  it("team pull --dry-run touches no network", () => {
+    const { attempts } = runUnderShim(["team", "pull", "backend", "--dry-run"]);
+    expect(attempts, `team pull --dry-run attempted network:\n${attempts}`).toBe("");
   });
 
   it("team preview touches no network", () => {
