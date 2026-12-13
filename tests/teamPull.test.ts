@@ -34,6 +34,12 @@ describe("team pull — opt-in, licence-gated, never touches the network without
     expect(out.reason).toMatch(/no team url configured/i);
   });
 
+  it("REFUSES a plain-http remote URL (would leak the licence) and makes no network call", async () => {
+    const out = await runTeamPull({ packId: "backend", dryRun: false, entitlement: ent, license: "RR1.x.y", baseUrl: "http://team.example", transport: neverCalled });
+    expect(out.fetched).toBe(false);
+    expect(out.reason).toMatch(/https/i);
+  });
+
   it("fetches the pack body and sends the FULL signed licence as the bearer (not the order id)", async () => {
     let seenUrl = "", seenToken = "";
     const transport: PullTransport = async (u, token) => {

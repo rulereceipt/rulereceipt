@@ -4,6 +4,7 @@
 // Without a valid Team entitlement it is OFF and makes NO network call — the
 // free CLI stays 100% local. LLM is never used here (opinions never count).
 import { loadActiveEntitlement, loadStoredLicense, type ActiveEntitlement } from "../license/entitlement.js";
+import { isSafeTeamEndpoint } from "./endpoint.js";
 import { buildTeamPayload, type TeamPayload } from "./payload.js";
 import { repoIdentity, developerEmail } from "./identity.js";
 import { loadRules } from "../rules.js";
@@ -82,6 +83,9 @@ export async function runTeamPush(opts: PushOptions): Promise<PushOutcome> {
   const endpoint = process.env.RULERECEIPT_TEAM_ENDPOINT?.trim();
   if (!endpoint) {
     return { off: false, payload, sent: false, reason: "No endpoint configured (set RULERECEIPT_TEAM_ENDPOINT). Payload built but NOT sent." };
+  }
+  if (!isSafeTeamEndpoint(endpoint)) {
+    return { off: false, payload, sent: false, reason: "RULERECEIPT_TEAM_ENDPOINT must be https (or http://localhost for dev) — refusing to send your licence over an insecure connection." };
   }
   // The bearer is the FULL signed licence, not the order id — the server
   // verifies its Ed25519 signature, so the token is unforgeable. (The order id

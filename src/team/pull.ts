@@ -5,6 +5,7 @@
 // org's own rules text (never code or transcripts) over a bearer-authenticated
 // GET; the server side is GET /packs/<id>.txt (private service).
 import { loadActiveEntitlement, loadStoredLicense, type ActiveEntitlement } from "../license/entitlement.js";
+import { isSafeTeamEndpoint } from "./endpoint.js";
 
 export type PullTransport = (url: string, authToken: string) => Promise<{ status: number; body: string }>;
 
@@ -59,6 +60,14 @@ export async function runTeamPull(opts: PullOptions): Promise<PullOutcome> {
       fetched: false,
       packId: opts.packId,
       reason: "No Team URL configured (set RULERECEIPT_TEAM_URL). Nothing fetched.",
+    };
+  }
+  if (!isSafeTeamEndpoint(base)) {
+    return {
+      off: false,
+      fetched: false,
+      packId: opts.packId,
+      reason: "RULERECEIPT_TEAM_URL must be https (or http://localhost for dev) — refusing to send your licence over an insecure connection.",
     };
   }
   const url = packUrl(base, opts.packId);
