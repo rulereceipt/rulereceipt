@@ -11,6 +11,16 @@ can send data is an explicit, off-by-default opt-in, listed below.
 or read the `tests/zeroNetwork.test.ts` guard that fails the build if the free
 path ever opens a socket.
 
+## Prove it: `--offline`
+Pass `--offline` (or set `RULERECEIPT_OFFLINE=1`) to turn the promise into a
+guarantee. It arms a process-wide guard so that **any** attempt to reach the
+network — a DNS lookup, a TCP/TLS socket, an `http`/`https` request, or a
+`fetch` — throws and the command fails loudly, instead of silently connecting.
+The free check path never needs the network, so `rulereceipt check --offline`
+behaves exactly the same; the flag just makes it impossible for a future change,
+or a dependency, to phone home without you noticing. It overrides any opt-in
+network flag (`--llm`, `--share`, `--telemetry`, `--check-updates`, `team`).
+
 ## Every network call, what it sends, and where
 
 | Trigger | Endpoint | What is sent | What is NOT sent |

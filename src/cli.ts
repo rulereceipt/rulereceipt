@@ -88,12 +88,18 @@ import { findSplitBrainConflicts } from "./checks/splitBrain.js";
 import { runDoctor } from "./checks/doctor.js";
 import { correlate, summarise } from "./checks/hookCoverage.js";
 import { sendTelemetryPing, isTelemetryEnabled } from "./telemetry.js";
+import { offlineRequested, armOfflineGuard } from "./offline.js";
 import type { Rule, CheckResult } from "./types.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(readFileSync(join(__dirname, "..", "package.json"), "utf-8")) as {
   version: string;
 };
+
+// `--offline` (or RULERECEIPT_OFFLINE=1): arm the network guard before any
+// command runs, so ANY outbound attempt throws instead of silently connecting.
+// Read from raw argv so it applies whatever the command. Never armed by default.
+if (offlineRequested()) armOfflineGuard();
 
 const SHARE_ENDPOINT = "https://rulereceipt.dev/api/share";
 
@@ -931,6 +937,10 @@ program
     "opt-in: send an anonymous install-count ping (a random per-machine ID, never rule text or results) so real distinct-install counts are knowable. Off by default. DO_NOT_TRACK=1 or RULERECEIPT_NO_TELEMETRY=1 overrides this flag back off."
   )
   .option(
+    "--offline",
+    "guarantee no network: arm a process-wide guard so ANY attempt to reach the network (DNS, socket, http/https, fetch) throws and the command fails loudly, instead of silently connecting. The free check path never needs the network, so this just proves it. Overrides any opt-in network flag. RULERECEIPT_OFFLINE=1 also enables it."
+  )
+  .option(
     "--html [path]",
     `write a shareable single-file HTML report you can email, attach to a ticket, or print to PDF. Defaults to ./${DEFAULT_HTML_REPORT_NAME}. Written locally — nothing is uploaded.`
   )
@@ -1496,6 +1506,7 @@ program
   )
   .option("--markdown", "output as markdown, for pasting into a PR or issue comment")
   .option("--llm", "opt-in: ALSO run the advisory semantic split-brain check between CLAUDE.md and AGENTS.md using your own Anthropic key (an opinion; never changes the exit code). Without this flag, nothing is sent anywhere.")
+  .option("--offline", "guarantee no network: any outbound attempt throws and the command fails. Overrides --llm.")
   .action((opts) => {
     runLint(Boolean(opts.markdown), Boolean(opts.llm)).catch((err) => {
       console.error("Something went wrong:", err instanceof Error ? err.message : err);
@@ -2426,6 +2437,7 @@ team
     "Send ONLY per-rule counts (followed/broken/unclear, agent, UTC date, salted repo + developer hashes) for the latest session to your team dashboard. Opt-in; off without a licence; never sends rule text, code, paths, or transcripts. --dry-run prints the exact payload and sends nothing."
   )
   .option("--dry-run", "print the EXACT JSON that would be sent, and send nothing")
+  .option("--offline", "guarantee no network: block the send and fail loudly rather than reach the dashboard")
   .action(async (opts: { dryRun?: boolean }) => {
     const out = await runTeamPush({ cwd: process.cwd(), dryRun: Boolean(opts.dryRun), cliVersion: pkg.version });
     if (out.off) {
@@ -2446,6 +2458,7 @@ team
     "Pull a shared rule pack your org published to the Team dashboard and write it locally. Opt-in; off without a licence (no network call); receives only your org's own rules text (never code or transcripts). Set RULERECEIPT_TEAM_URL to your Team service. --dry-run prints the exact URL it would fetch and fetches nothing; --out writes to a file instead of stdout."
   )
   .option("--dry-run", "print the EXACT URL that would be fetched, and fetch nothing")
+  .option("--offline", "guarantee no network: block the fetch and fail loudly rather than reach the dashboard")
   .option("-o, --out <path>", "write the pack to this file instead of printing it")
   .action(async (pack: string, opts: { dryRun?: boolean; out?: string }) => {
     const out = await runTeamPull({ packId: pack, dryRun: Boolean(opts.dryRun) });

@@ -653,6 +653,12 @@ real distinct-install counts are knowable, nothing else. None of them fire
 unless you explicitly pass the flag, and `DO_NOT_TRACK=1` /
 `RULERECEIPT_NO_TELEMETRY=1` forces telemetry off even if you do.
 
+Want it guaranteed? Pass `--offline` (or `RULERECEIPT_OFFLINE=1`) and any attempt
+to touch the network — DNS, socket, `http`/`https`, or `fetch` — throws and the
+command fails loudly instead of connecting. The free check path never needs the
+network, so this just proves it, and it overrides every opt-in network flag. See
+[PRIVACY.md](PRIVACY.md).
+
 **Free CLI: nothing leaves your machine. Team plan (opt-in): sends only
 counts, never code or transcripts.** The paid Team plan adds one command,
 `rulereceipt team push`, that sends your latest session as per-rule counts
