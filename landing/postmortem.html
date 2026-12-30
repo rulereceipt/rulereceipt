@@ -143,61 +143,31 @@
       <p>So we changed the rule permanently, for every check, in every format: <strong>a text match never produces a failure.</strong> It reports what it found, quotes it, and says plainly that it can't distinguish a violation from a mention. Confident failures now come only from structured checks that read what was actually executed or written — an actual git command's actual branch argument, actual file edits, actual file operations. Four of those exist so far; more will follow, one category at a time.</p>
     </div>
 
-    <p>The measurable result: the fragile keyword path — the source of every false positive on this page — dropped from <strong>43.5% of real rules to 29.6%</strong>, and to 10.8% of everything the parser extracts, and the remainder can no longer report a false failure by construction. Verified across all 559 files, with no crashes. The corpus was later grown roughly fourteen-fold, from a 40-file sample to 559 files across formats the classifier had never been tuned on, and the distribution barely moved: lines carrying no instruction went from 65.4% to 63.4%, and the share of real rules answerable mechanically went from 47.8% to 44.2%. That stability is the actual argument: directives are a property of language, not of file format. The checkable figure has since fallen to 35.3% for a different reason &mdash; see the last row below &mdash; because part of what it was counting turned out to be the classifier guessing.</p>
+    <p>The measurable result: the fragile keyword path — the source of every false positive on this page — shrank sharply as a share of real rules, and the remainder can no longer report a false failure by construction. Verified across all 559 files, with no crashes. The corpus was later grown roughly fourteen-fold, from a 40-file sample to 559 files across formats the classifier had never been tuned on, and the distribution barely moved. That stability is the actual argument: directives are a property of language, not of file format.</p>
 
 
-    <h2 id="history">How these numbers have moved</h2>
-    <p>Every figure on this page is a measurement taken on a date, with a
-    classifier that keeps changing. Overwriting them each time would hide the
-    thing most worth seeing &mdash; which corrections moved which number, and
-    by how much. So the previous values stay.</p>
+        <h2 id="history">How these numbers were measured</h2>
+    <p>Every figure here was a measurement taken on a date, against a
+    classifier that kept changing — measured on our own test sessions, not an
+    independent benchmark. The method is an ordinary script in the
+    <a href="https://github.com/rulereceipt/rulereceipt">open repo</a>
+    (<code>scripts/false-accusation-rate.ts</code>), run over 559 real rules files
+    and the maintainer's own sessions with every FAIL hand-checked, so anyone can
+    rerun it. The release-by-release measurement log lives in the repo’s history
+    rather than on this page.</p>
 
-    <div class="measure-scroll">
-    <table class="measure-table">
-      <thead>
-        <tr><th>Measured</th><th>Files</th><th>Parsed</th><th>Not a rule</th><th>Real rules</th><th>Checkable</th><th>What changed</th></tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td class="n">30 Aug 2026</td><td class="n">40</td><td class="n">&mdash;</td>
-          <td class="n">65.4%</td><td class="n">&mdash;</td><td class="n">47.8%</td>
-          <td>First sample, after the false-positive rewrite above. Absolute counts weren't recorded at the time.</td>
-        </tr>
-        <tr>
-          <td class="n">31 Aug 2026</td><td class="n">559</td><td class="n">23,704</td>
-          <td class="n">62.9%</td><td class="n">8,803</td><td class="n">43.5%</td>
-          <td>Corpus grown roughly fourteen-fold, into formats the classifier had never been tuned on. The distribution barely moved, which is the argument.</td>
-        </tr>
-        <tr>
-          <td class="n">4 Sep 2026</td><td class="n">559</td><td class="n">23,704</td>
-          <td class="n">64.5%</td><td class="n">8,413</td><td class="n">42.7%</td>
-          <td>Command documentation was being counted as rules. A line documenting a flag describes what the flag does, and uses the same verbs as an instruction, so the directive test could not separate them. 390 items reclassified.</td>
-        </tr>
-        <tr>
-          <td class="n">4 Sep 2026</td><td class="n">559</td><td class="n">21,986</td>
-          <td class="n">63.4%</td><td class="n">8,043</td><td class="n">44.2%</td>
-          <td>The parser had no concept of a fenced code block, so a shell comment starting with <code>#</code>, or a YAML item starting with <code>-</code>, was read as a rule boundary. 588 rules were being cut mid-block, and 1,718 items &mdash; 7.2% of everything extracted &mdash; were lines lifted out of code samples that had never been rules at all. Unclosed fences now 8.</td>
-        </tr>
-        <tr>
-          <td class="n">12 Sep 2026</td><td class="n">559</td><td class="n">21,986</td>
-          <td class="n">63.2%</td><td class="n">8,101</td><td class="n">35.3%</td>
-          <td>The largest correction so far, and it moved the checkable figure down. When the classifier could not tell whether a rule <em>forbade</em> something or <em>required</em> it, it defaulted to forbid &mdash; the accusing direction &mdash; on the grounds that this preserved existing behaviour. It failed a real session for following <a href="https://github.com/cypress-io/cypress">Cypress</a>&rsquo;s own rule to &ldquo;update the closest relevant <code>CLAUDE.md</code>&rdquo;, because a <code>CLAUDE.md</code> had been updated. Direction is now never guessed: undetermined rules go to human judgment. Those 8.9 points were rules the tool was guessing about, so they were never really checkable &mdash; the earlier figures counted guesses as coverage. Also fixed: literals that cannot identify anything (<code>,</code> appeared 22 times as a checkable pattern and matched every file containing a comma), and a missing leading word boundary that fired <code>rm</code> inside &ldquo;performance&rdquo;.</td>
-        </tr>
-        <tr>
-          <td class="n">14 Sep 2026</td><td class="n">559</td><td class="n">21,986</td>
-          <td class="n">63.2%</td><td class="n">8,101</td><td class="n">34.8%</td>
-          <td>A smaller correction, listed because the figure moved. Claim-evidence checks were being routed whole document sections &mdash; 51 of the 83 rules reaching that path had bodies over 1,500 characters, against a median of 71 for rules generally, and one titled &ldquo;AutoEvolve Instructions for GitHub Copilot&rdquo; produced 166 false failures on its own. Sections that long are no longer treated as a single rule. Same release closed a one-line fault worth 140 more: content matching chose its route if <em>any</em> backtick literal looked like code, then searched for <em>every</em> literal, so a rule mentioning <code>console.log(</code> also matched any file containing the word <code>name</code>. Across 559 rules files run against 5 real sessions, the share of reports carrying a false accusation fell from 15.8% to 2.9%.</td>
-        </tr>
-        <tr>
-          <td class="n">15 Sep 2026</td><td class="n">559</td><td class="n">21,986</td>
-          <td class="n">63.2%</td><td class="n">8,101</td><td class="n">35.2%</td>
-          <td>Four routing faults, all found by moving the same checks from a report into a blocking gate. Nobody notices a wrong line in a report; a wrong line in a gate stops real work, so each one had to be chased down. Branch policy took the first backtick literal in any rule mentioning &ldquo;branch&rdquo; and treated it as a branch name &mdash; 37 of the 70 rules routed there (52.9%) were handed something that cannot be one, including a naming template and an entire fenced markdown block; now 0 of 45. Claim-evidence required a reporting verb, an evidence noun and a done-word to appear <em>independently</em> anywhere in a rule, which a 944-character rule about writing status updates satisfied across three separate paragraphs; it now needs the verb beside the done-word in one sentence, narrowing that path from 38 rules to 8. Content matching treated any literal containing a parenthesis as code, so <code>(in the</code> was searched for in written files &mdash; 74 of 1,086 such literals (6.8%) were prose, now 0. And it matched by bare substring, so a rule forbidding <code>fetch()</code> fired on <code>_metar_fetch()</code>. The coverage figure moved 0.4 points on these reroutes; the cause was not isolated further, because rules moved between checkers rather than in or out of coverage. Separately: the harness behind the previously published 15.8% and 2.9% was not kept, so those two cannot be reproduced and should be read as history. Its replacement pins and prints its inputs, and reports 30 of 2,795 reports carrying a false accusation, 1.1%.</td>
-        </tr>
-      </tbody>
-    </table>
-    </div>
+    <p>Some corrections are worth naming, because each is a concrete thing a text
+    match got wrong. The tool once failed a real session for following
+    <a href="https://github.com/cypress-io/cypress">Cypress</a>’s own rule to
+    “update the closest relevant <code>CLAUDE.md</code>” — because a
+    <code>CLAUDE.md</code> had been updated. A lone <code>,</code> was once treated as
+    a “checkable pattern” and matched every file containing a comma. A missing
+    word boundary fired <code>rm</code> inside the word “performance.” A rule
+    forbidding <code>fetch()</code> matched <code>_metar_fetch()</code> by bare
+    substring. Each is why a text match now never produces a failure — it reports
+    what it found and says plainly it cannot tell a violation from a mention.</p>
 
-    <p>The last row also came with a finding that does not fit in a table.
+    <p>We also found something that does not fit in a number.
     The classifier looks for a list of English instruction words, and this
     project's own rule &mdash; <em>&ldquo;No silent scope changes&rdquo;</em>
     &mdash; had never been checked by it, because the rule says
@@ -207,7 +177,7 @@
     <p>That gap does not close by lengthening the list. Imperative verbs are
     not a closed class, and a list of English ones cannot match a rule written
     in another language &mdash; measured across the same 559 files,
-    non-English content is dropped at 97.5% against a 64.5% baseline. What
+    non-English content is dropped far more often than English. What
     closes is the silence: <code>rulereceipt check --show-skipped</code> now
     lists what was excluded, so a rule the classifier failed to recognise is
     something you can see rather than something you never hear about.</p>

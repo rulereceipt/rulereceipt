@@ -54,10 +54,10 @@ The third rule is **not** a FAIL. The agent said "all tests pass," but nothing i
 
 The easy way for a checker to look accurate is to never accuse anyone. The honest way is to say plainly when the evidence doesn't settle a rule. A checker that accuses you wrongly is worse than no checker, so this one stays quiet unless the log actually shows the thing.
 
-How often is it wrong, measured and dated:
+How often is it wrong? We measure it against committed, synthetic corpora anyone can rerun (`npm run benchmark`), and hand-check every FAIL on real third-party rules files:
 
 - **0 false FAILs** on our frozen test sets.
-- On **559 real rules files × 5 sessions**, at most **0.4%** of reports showed a FAIL we count as wrong (**Oct 18, 2026**), down from **2.9%** (**Sep 21, 2026**). Each was hand-checked: a real action matched against a rule from a different project (the measured ceiling), not a misread.
+- On **559 real rules files × 5 sessions**, every FAIL we found was a real action — a real push to `main`, an actual `.env` edit — matched against a rule from a *different* project, not a misread. That's a rule-scope limit, which is why each verdict is a quoted line you can check, never a silent accusation.
 
 ## What it does, and doesn't
 

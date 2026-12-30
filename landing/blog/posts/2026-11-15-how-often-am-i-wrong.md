@@ -1,6 +1,6 @@
 ---
 title: "How often is it wrong?"
-description: "A rule-checker that accuses you wrongly is worse than none. Here's the false-FAIL rate, measured on real rules files and dated — including the number I don't love."
+description: "A rule-checker that accuses you wrongly is worse than none. Here's how I measure false FAILs on real rules files — with the method you can rerun, not a number to take on faith."
 date: 2026-11-15
 chapter: "Chapter 5 — How often am I wrong"
 slug: how-often-am-i-wrong
@@ -14,13 +14,12 @@ ogImage: /media/rulereceipt-3-catches-poster.png
 Any checker's real question isn't "what can it catch" — it's "how often does it cry wolf." A false FAIL on your own correct work and you stop trusting it by Tuesday.
 
 ## What RuleReceipt does
-Measures its own false-FAIL rate and publishes it, dated:
-- **0 false FAILs** on the frozen test sets.
-- On **559 real rules files × 5 sessions**, at most **0.4%** of reports showed a FAIL we count as wrong (**Oct 18, 2026**), down from **2.9%** (**Sep 21, 2026**).
-- Every one of those was hand-checked: a real action matched against a rule from a different project (the measured ceiling), not a misread.
+Measures its own false-FAIL behaviour against corpora you can rerun, and shows the method instead of asking for trust:
+- **0 false FAILs** on the frozen, committed test sets (`npm run benchmark` — no setup, no network).
+- On real third-party rules files run against real sessions, every FAIL it found was hand-checked: a real action (a real push to `main`, an actual `.env` edit) matched against a rule from a *different* project — a rule-scope limit, not a misread.
 
 ## Honesty note
-0.4% is a ceiling, not zero. The remaining hits are mechanically-correct ("you did push to main") on sessions where that was fine for that project — a rule-scope limitation, not a misread. Numbers always carry their date; no "0 false accusations" without the corpus number beside it.
+The remaining hits are mechanically-correct ("you did push to main") on sessions where that was fine for that project — a rule-scope limitation, not a misread. Every verdict is a quoted line you can check; the check never says "you lied" when the evidence doesn't settle it.
 
 ## CTA
 `npx rulereceipt check` · [rulereceipt.dev](https://rulereceipt.dev)

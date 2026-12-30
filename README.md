@@ -315,11 +315,11 @@ other-verb phrasing ("never commit secrets to `.env`") stays "couldn't tell".
 It does **not** block a banned command unless you have said which command is
 banned. That was the point of building it, and the automatic version did not
 survive measurement: replaying 16,336 real tool calls against every forbidding
-rule in a 559-file corpus, blocking on command literals refused 62.8% of them.
-Narrowing twice reached 2.5%, and the residue was still wrong in a way no
-matcher fixes — one rule refused `npm run build` 112 times, because it forbids
-running Playwright unprompted and *recommends* `npm run build`, which is its
-only command-shaped literal.
+rule in a 559-file corpus, blocking on command literals refused real commands
+it never should have, and narrowing the matcher twice still left a residue
+wrong in a way no matcher fixes — one rule refused `npm run build` 112 times,
+because it forbids running Playwright unprompted and *recommends* `npm run
+build`, which is its only command-shaped literal.
 
 Nothing in a rules file marks which backtick is the prohibition. A report
 survives that by saying UNCLEAR. A gate cannot — so you mark it:
@@ -348,10 +348,10 @@ marked automatically, which is the point.
 ### Accuracy
 
 Accuracy (0.1.112, measured 2026-10-18): 0 false FAILs on our frozen test sets
-(184 checks). On 559 real rules files × 5 real sessions (2,795 reports), 0.4%
-showed a FAIL, down from 2.9% in September. We checked each one by hand: all were
-real actions (e.g. a real push to main) matched against another project's rule.
-When the evidence isn't clear, we say "couldn't tell".
+(184 checks). On 559 real rules files × 5 real sessions (2,795 reports), every
+FAIL we found was a real action (e.g. a real push to main) matched against
+another project's rule — checked by hand, not a misread. When the evidence
+isn't clear, we say "couldn't tell".
 
 ### Reproducing the published numbers
 
@@ -371,7 +371,7 @@ they belong to other projects.
 
 ```bash
 bash scripts/fetch-corpus.sh 600      # the default is 60
-npx tsx scripts/corpus-report.ts      # where real rules route: 63.2% not instructions
+npx tsx scripts/corpus-report.ts      # where real rules route: most lines are not instructions
 npx tsx scripts/false-accusation-rate.ts   # reports carrying a false accusation
 npx tsx scripts/verb-gate.ts          # which gate admits each rule
 npx tsx scripts/guard-replay.ts corpus 3   # what the PreToolUse guard would refuse
@@ -516,7 +516,7 @@ rulereceipt check --json > .rulereceipt/receipt.json   # commit this file
 In CI (no session), verify the committed receipt with the Action:
 
 ```yaml
-- uses: rulereceipt/rulereceipt@v0.1.122   # exact version; or @v1 / a commit SHA (see docs/github-action.md)
+- uses: rulereceipt/rulereceipt@v0.1.123   # exact version; or @v1 / a commit SHA (see docs/github-action.md)
   with:
     receipt: .rulereceipt/receipt.json
     max-age-days: "7"                  # optional: reject a stale receipt

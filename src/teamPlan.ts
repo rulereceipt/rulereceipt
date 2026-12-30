@@ -34,3 +34,19 @@ export function teamPlanNote(): string {
   }
   return `Team plan (trends over time, history, cross-repo dashboards): early access — contact ${TEAM_PLAN.contact}.`;
 }
+
+/**
+ * Exact message the licence-gated team subcommands (`login`/`status`/`push`/
+ * `pull`) print while checkout is not live (`TEAM_PLAN.live === false`): no
+ * activation attempt, no network, no stack trace — just a clear "coming soon"
+ * and a way to get in touch. When the flag flips, those commands run the real
+ * flow instead.
+ */
+export function teamComingSoon(): string {
+  return (
+    `Team plan coming soon — ${TEAM_PLAN.contact}\n` +
+    `The free CLI is complete and 100% local. Hosted Team features (shared ` +
+    `dashboards, trends and history across repos) aren't open for sign-up yet; ` +
+    `email ${TEAM_PLAN.contact} to be first in line.`
+  );
+}

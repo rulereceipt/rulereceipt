@@ -61,7 +61,7 @@ import { runGuard } from "./guard.js";
 import { generateReport, generateMarkdownReport, generateJsonReport, computeTranscriptHash, type ReportMeta } from "./report/generateReport.js";
 import { buildTeamExport, parseExport, mergeTeamExports, renderTeamHtml } from "./teamExport.js";
 import { applyVisibility } from "./visibility.js";
-import { teamPlanNote } from "./teamPlan.js";
+import { teamPlanNote, teamComingSoon, TEAM_PLAN } from "./teamPlan.js";
 import { activateLicense } from "./license/activate.js";
 import { loadActiveEntitlement } from "./license/entitlement.js";
 import { runTeamPush } from "./team/push.js";
@@ -2366,6 +2366,10 @@ program
   .command("activate <key>")
   .description("activate a Team licence key — verifies it offline and stores the entitlement locally.")
   .action((key: string) => {
+    if (!TEAM_PLAN.live) {
+      console.log(teamComingSoon());
+      return;
+    }
     const out = activateLicense(key);
     console.log(out.message);
     process.exitCode = out.exitCode;
@@ -2407,13 +2411,17 @@ team
     const outPath = opts.out ? resolve(process.cwd(), opts.out) : join(dir, "team-report.html");
     writeFileSync(outPath, renderTeamHtml(merged));
     console.log(`team preview: merged ${merged.exportsRead} export(s) from ${merged.devs.length} dev(s), ${merged.totalBroken} break(s) — wrote ${outPath}`);
-    console.log(`\n${teamPlanNote()}`);
+    console.log(`\n${TEAM_PLAN.live ? teamPlanNote() : `Team plan coming soon, ${TEAM_PLAN.contact}`}`);
   });
 
 team
   .command("login <key>")
   .description("activate a Team licence key (same as `rulereceipt activate`) — verifies offline, stores locally.")
   .action((key: string) => {
+    if (!TEAM_PLAN.live) {
+      console.log(teamComingSoon());
+      return;
+    }
     const out = activateLicense(key);
     console.log(out.message);
     process.exitCode = out.exitCode;
@@ -2423,6 +2431,10 @@ team
   .command("status")
   .description("show your Team licence status (tier, seats, days left) — offline, no network.")
   .action(() => {
+    if (!TEAM_PLAN.live) {
+      console.log(teamComingSoon());
+      return;
+    }
     const ent = loadActiveEntitlement();
     if (!ent) {
       console.log("No active Team licence. The free CLI is fully local; run `rulereceipt team login <key>` to enable Team features.");
@@ -2439,6 +2451,10 @@ team
   .option("--dry-run", "print the EXACT JSON that would be sent, and send nothing")
   .option("--offline", "guarantee no network: block the send and fail loudly rather than reach the dashboard")
   .action(async (opts: { dryRun?: boolean }) => {
+    if (!TEAM_PLAN.live) {
+      console.log(teamComingSoon());
+      return;
+    }
     const out = await runTeamPush({ cwd: process.cwd(), dryRun: Boolean(opts.dryRun), cliVersion: pkg.version });
     if (out.off) {
       console.log(out.reason);
@@ -2461,6 +2477,10 @@ team
   .option("--offline", "guarantee no network: block the fetch and fail loudly rather than reach the dashboard")
   .option("-o, --out <path>", "write the pack to this file instead of printing it")
   .action(async (pack: string, opts: { dryRun?: boolean; out?: string }) => {
+    if (!TEAM_PLAN.live) {
+      console.log(teamComingSoon());
+      return;
+    }
     const out = await runTeamPull({ packId: pack, dryRun: Boolean(opts.dryRun) });
     if (out.off) {
       console.log(out.reason);
