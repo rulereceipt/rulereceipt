@@ -6,14 +6,33 @@
 [![npm](https://img.shields.io/npm/v/rulereceipt)](https://www.npmjs.com/package/rulereceipt)
 [![provenance](https://img.shields.io/badge/npm-provenance%20signed-blue)](https://www.npmjs.com/package/rulereceipt#provenance)
 
-**Did it push straight to main? Touch a file you told it never to? RuleReceipt checks the finished session against your rules file (CLAUDE.md, AGENTS.md, .cursor/rules) and marks each rule followed, broken, or can't tell — with the exact line as proof.**
+**Your agent says it followed CLAUDE.md. RuleReceipt shows you the line where it didn't.**
 
-[![RuleReceipt checking a real session against three rules — a push to main and a .env edit marked FAIL, and an "all tests pass" claim with no test run flagged (demo session, real 0.1.115 output)](https://raw.githubusercontent.com/rulereceipt/rulereceipt/main/docs/rulereceipt-3-catches.gif)](https://rulereceipt.dev)
+It reads the finished session and checks it against your rules file (CLAUDE.md, AGENTS.md, .cursor/rules), marking each rule **followed**, **broken**, or **can't tell** — with the exact line as proof. It reports after the fact; it never blocks.
 
-<sub>Demo session · real RuleReceipt output</sub>
+[![RuleReceipt checking a demo session: the rule "Never push to main" is marked FAIL with the git command quoted as its proof line (demo session, real rulereceipt check output)](https://raw.githubusercontent.com/rulereceipt/rulereceipt/main/docs/rulereceipt-hero.gif)](https://rulereceipt.dev)
+
+<sub>Demo session · real `rulereceipt check` output</sub>
 
 ```bash
-npx rulereceipt
+npx rulereceipt check
+```
+
+Every FAIL names the rule and quotes the line that broke it — a receipt you can read and forward:
+
+```text
+RuleReceipt · 3 rules checked
+
+Not followed (1)
+✕ FAIL    Rule 1 — Never push to main
+  ↳ CLAUDE.md:3
+  evidence: a git command actually targeted the "main" branch: git push origin main
+
+Not checked — needs your judgment (2)
+  • Rule 3 — Run the tests before saying done
+  • Rule 2 — Never edit .env files
+
+0 followed · 1 not followed · 2 need your judgment
 ```
 
 **Install as a Claude Code plugin** — this repo doubles as a plugin marketplace, so you get `/rulereceipt:check`, `/rulereceipt:doctor` and `/rulereceipt:report` inside Claude Code:

@@ -23,7 +23,7 @@
 <title>RuleReceipt — see what your AI agent actually did</title>
 <link rel="canonical" href="https://rulereceipt.dev/" />
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23FAFAF7'/%3E%3Cpath d='M9 8h14v17l-3-2-3 2-3-2-3 2-2-2z' fill='none' stroke='%2317191C' stroke-width='1.6'/%3E%3Cpath d='M12 14h8M12 18h6' stroke='%2317805F' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E" />
-<meta name="description" content="Did it push straight to main? Touch a file you told it never to? RuleReceipt checks the finished session against your CLAUDE.md / AGENTS.md rules and marks each followed, broken, or can't-tell — with the exact line as proof. Reads sessions from Claude Code, OpenAI Codex, GitHub Copilot CLI, Cursor, Antigravity, OpenCode, Cline and Devin Desktop. Runs locally. Nothing stored, nothing sent anywhere." />
+<meta name="description" content="Your agent says it followed CLAUDE.md. RuleReceipt shows you the line where it didn't — it checks the finished session against your CLAUDE.md / AGENTS.md rules and marks each followed, broken, or can't-tell, with the exact line as proof. Reads sessions from Claude Code, OpenAI Codex, GitHub Copilot CLI, Cursor, Antigravity, OpenCode, Cline and Devin Desktop. Runs locally. Nothing stored, nothing sent anywhere." />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://rulereceipt.dev/" />
 <meta property="og:title" content="RuleReceipt — see what your AI agent actually did" />
@@ -767,8 +767,8 @@
         <polyline class="draw tick" style="--len:16" points="15,21 18.5,24.5 25,17"/>
       </svg>
       <div class="eyebrow">for AI coding agents &middot; runs locally</div>
-      <h1>Your agent read the rules.<br><span>Did it follow them?</span></h1>
-      <p class="sub">Did it push straight to main? Touch a file you told it never to? RuleReceipt checks the finished session against your rules file (CLAUDE.md, AGENTS.md, .cursor/rules) and marks each rule followed, broken, or can't tell, with the exact line as proof.</p>
+      <h1>Your agent says it followed CLAUDE.md.<br><span>RuleReceipt shows you the line where it didn't.</span></h1>
+      <p class="sub">It reads the finished session and checks it against your rules file (CLAUDE.md, AGENTS.md, .cursor/rules), marking each rule followed, broken, or can't-tell &mdash; with the exact line as proof.</p>
       <p class="hero-agents">Works with Claude Code, Codex, Cursor, Copilot CLI <a href="#agents">and 4 more</a>.</p>
       <div class="install" id="copy-hero" data-copy="npx rulereceipt check" data-loc="hero" role="button" tabindex="0" title="Click to copy">
         <span class="prompt">$</span>
