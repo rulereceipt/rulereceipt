@@ -1,0 +1,7 @@
+# Local-only test files and helpers — never deploy these as serverless functions.
+# (Vercel treats every api/*.ts as a function; these are for vitest only.)
+*.test.ts
+api/*.test.ts
+api/testUtils.ts
+vitest.config.ts
+tests
