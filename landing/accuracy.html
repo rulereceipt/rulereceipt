@@ -4,18 +4,18 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>RuleReceipt — Accuracy</title>
-<meta name="description" content="How often RuleReceipt accuses wrongly, and how often it catches a real violation. The frozen public corpus (fa-corpus v1-v4) ships 0 false accusations across 170 checks, reproducible by anyone. On 44 of the maintainer's own sessions, 5 of 26 'broken' verdicts were wrong before 0.1.106; the cause is fixed." />
+<meta name="description" content="How RuleReceipt measures whether it accuses wrongly, with a method you can rerun instead of a number to take on faith. A committed, synthetic frozen corpus (fa-corpus v1-v5) anyone can reproduce from the repo, plus hand-checked runs on the maintainer's own sessions — measured on our own test sessions, not an independent benchmark." />
 <link rel="canonical" href="https://rulereceipt.dev/accuracy" />
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23FAFAF7'/%3E%3Cpath d='M9 8h14v17l-3-2-3 2-3-2-3 2-2-2z' fill='none' stroke='%2317191C' stroke-width='1.6'/%3E%3Cpath d='M12 14h8M12 18h6' stroke='%2317805F' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E" />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://rulereceipt.dev/accuracy" />
 <meta property="og:title" content="RuleReceipt — Accuracy" />
-<meta property="og:description" content="0 false accusations across 170 checks on the reproducible frozen corpus (fa-corpus v1-v4). On 44 own sessions, 5 of 26 'broken' verdicts were wrong before 0.1.106; fixed. Method open." />
+<meta property="og:description" content="How RuleReceipt measures false accusations — a committed, reproducible frozen corpus (fa-corpus v1-v5) plus hand-checked runs on the maintainer's own sessions. Method open; run it yourself." />
 <meta property="og:image" content="https://rulereceipt.dev/og-image.png" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:image" content="https://rulereceipt.dev/og-image.png" />
 <meta name="twitter:title" content="RuleReceipt — Accuracy" />
-<meta name="twitter:description" content="0 false accusations across 170 checks on the reproducible frozen corpus (v1-v4). 5 of 26 wrong on 44 own sessions before 0.1.106; fixed. Method open." />
+<meta name="twitter:description" content="How RuleReceipt measures false accusations — a reproducible frozen corpus (v1-v5) plus hand-checked own sessions. Method open; run it yourself." />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <style>
@@ -64,26 +64,23 @@
 
     <div class="cards">
       <div class="card">
-        <div class="num good">0 / 170</div>
-        <div class="label">False accusations across the frozen public corpus</div>
-        <div class="sub">fa-corpus v1&ndash;v4 (72 + 60 + 14 + 24 = 170 checks) &mdash; committed, versioned, and reproducible by anyone: <code>npx tsx scripts/false-accusation-rate.ts --frozen</code> (and <code>--v2</code>, <code>--v3</code>, <code>--v4</code>). This is <em>our own hard set &mdash; a regression guard, not proof the world agrees</em>.</div>
+        <div class="label">The frozen public corpus</div>
+        <div class="sub">fa-corpus v1&ndash;v4 (plus v5) &mdash; committed, versioned, synthetic near-misses a careful checker must stay quiet on, each paired with a real violation it must catch. Reproducible by anyone from the repo alone: <code>npx tsx scripts/false-accusation-rate.ts --frozen</code> (and <code>--v2</code>, <code>--v3</code>, <code>--v4</code>). The result is whatever your run prints &mdash; <em>our own hard set, a regression guard, not proof the world agrees</em>.</div>
       </div>
       <div class="card">
-        <div class="num good">5 / 26</div>
-        <div class="label">Wrong &ldquo;broken&rdquo; verdicts on 44 own sessions, before 0.1.106</div>
-        <div class="sub">Hand-checked on a frozen snapshot of 44 of the maintainer's own sessions (mostly building RuleReceipt itself). All 5 traced to one cause &mdash; a word from a rule matched in unrelated code &mdash; <strong>fixed in 0.1.106</strong>; 0 wrong after. A fresh re-measure on new sessions is coming.</div>
+        <div class="label">The maintainer's own sessions</div>
+        <div class="sub">A frozen snapshot of the maintainer's own sessions (mostly building RuleReceipt itself), every FAIL hand-checked. Measured on our own test sessions, not an independent benchmark, and not publicly reproducible the way the frozen corpus is. All earlier wrong verdicts traced to one cause &mdash; a word from a rule matched in unrelated code &mdash; <strong>fixed in 0.1.106</strong>. A fresh re-measure on new sessions is coming.</div>
       </div>
       <div class="card">
-        <div class="num good">11 / 11</div>
-        <div class="label">Known violations caught</div>
-        <div class="sub">A hand-labelled sanity check across the structured checkers — real violations that must be caught, plus 10 near-misses that must stay quiet (all 10 did). Not a real-world detection rate.</div>
+        <div class="label">The detection sanity check</div>
+        <div class="sub">A hand-labelled set across the structured checkers — real violations that must be caught, alongside near-misses that must stay quiet. A sanity check, not a real-world detection rate.</div>
       </div>
     </div>
 
     <h2>What the false-accusation number means</h2>
     <p>There are two measurements, and they answer different questions.</p>
-    <p><strong>The frozen public corpus.</strong> fa-corpus v1&ndash;v4 is a committed, synthetic, redacted set of 170 checks &mdash; near-misses a careful checker must stay quiet on, each paired with a real violation it must catch. Run every rules file against every session and count any FAIL: <strong>0 of 170</strong>. Anyone can reproduce it from the repo alone with <code>npx tsx scripts/false-accusation-rate.ts --frozen</code> (and <code>--v2</code>, <code>--v3</code>, <code>--v4</code>); it only moves when the checkers change. A fifth set (v5) locks 14 plain-prose branch-rule near-misses in the test suite, for <strong>0 of 184</strong> in all.</p>
-    <p><strong>Real third-party rules files against real sessions.</strong> We ran 559 real rules files (other people's projects) against 5 of the maintainer's own sessions &mdash; 2,795 reports &mdash; and hand-checked every FAIL. On 0.1.112 (measured 2026-10-18), <strong>12 reports</strong> carried a FAIL, down from a materially larger count in September 2026. These numbers are measured on our own test sessions, not an independent benchmark. Every one was a <em>real action</em> &mdash; a real push to <code>main</code>, a <code>new Date()</code> actually written to a file &mdash; matched against a rule from a different project; that is the measured ceiling, not a misread. (Before 0.1.106, 5 of 26 &ldquo;broken&rdquo; verdicts on the maintainer's sessions were wrong, all from one cause &mdash; a rule word matching unrelated code &mdash; fixed in 0.1.106.) The sessions are private; the corpus list is committed, so the method is rerunnable.</p>
+    <p><strong>The frozen public corpus.</strong> fa-corpus v1&ndash;v4 is a committed, synthetic, redacted set &mdash; near-misses a careful checker must stay quiet on, each paired with a real violation it must catch. Run every rules file against every session and read the count of any FAIL for yourself with <code>npx tsx scripts/false-accusation-rate.ts --frozen</code> (and <code>--v2</code>, <code>--v3</code>, <code>--v4</code>); anyone can reproduce it from the repo alone, and it only moves when the checkers change. A fifth set (v5) locks plain-prose branch-rule near-misses in the test suite.</p>
+    <p><strong>Real third-party rules files against real sessions.</strong> We ran real rules files (other people's projects) against the maintainer's own sessions and hand-checked every FAIL. These are measured on our own test sessions, not an independent benchmark. Every FAIL we found was a <em>real action</em> &mdash; a real push to <code>main</code>, a <code>new Date()</code> actually written to a file &mdash; matched against a rule from a different project; that is the measured ceiling, not a misread. (An earlier batch of wrong &ldquo;broken&rdquo; verdicts all traced to one cause &mdash; a rule word matching unrelated code &mdash; fixed in 0.1.106.) The sessions are private; the corpus list is committed, so the method is rerunnable.</p>
 
     <h2>What the detection number means</h2>
     <p>Precision alone can be gamed by never accusing anything. So there is a second set: hand-labelled sessions that genuinely break a rule (a push to <code>main</code>, an edit to <code>.env</code>, a <code>console.log</code> written into a file, a "tests pass" claim contradicted by a failing run, a forbidden import) — alongside near-misses that must <em>not</em> fire (a push to a feature branch, editing <code>.env.example</code>, a command that only mentions <code>git push</code>). It is a sanity check across the checkers, not a real-world detection rate. Every violation is caught; every near-miss stays quiet.</p>
@@ -98,14 +95,14 @@
     <div class="note limits">
       <strong>The honest limits.</strong>
       <ul>
-        <li>The 44-session figure is measured on the maintainer's own sessions, not your setup, and isn't publicly reproducible (the frozen corpus is). The 0.1.106 fix was tuned on those 44, so the coming re-measure on new sessions is the number that will count.</li>
+        <li>The own-sessions measurement is on the maintainer's own sessions, not your setup, and isn't publicly reproducible (the frozen corpus is). The 0.1.106 fix was tuned on those sessions, so the coming re-measure on new sessions is what will count.</li>
         <li>The detection set is v1 and hand-built: it proves the checks catch the violations we tested and stay quiet on the near-misses, not that they catch every possible real-world violation.</li>
         <li>It reads one session's recorded transcript. It is solid for the honest case — it is not, today, tamper-evident against someone deliberately covering their tracks.</li>
       </ul>
     </div>
 
     <div class="foot">
-      False-accusation numbers on this page were measured on 2026-10-11 against rulereceipt 0.1.106, on our own test sessions — not an independent benchmark. They change when the tool does; this page is updated with them, not ahead of them.
+      The measurements described on this page were taken against rulereceipt 0.1.106 on our own test sessions — not an independent benchmark. The method is in the open repository so you can run it yourself; the result is whatever your run prints.
     </div>
   </div>
 </body>
