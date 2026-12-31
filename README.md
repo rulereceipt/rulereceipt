@@ -366,16 +366,17 @@ marked automatically, which is the point.
 
 ### Accuracy
 
-Accuracy (0.1.112, measured 2026-10-18): 0 false FAILs on our frozen test sets
-(184 checks). On 559 real rules files × 5 real sessions (2,795 reports), every
-FAIL we found was a real action (e.g. a real push to main) matched against
-another project's rule — checked by hand, not a misread. When the evidence
-isn't clear, we say "couldn't tell".
+The frozen test corpora are committed, so the checkers run from the repo alone
+and you read whatever your own run prints — not a number to take on faith. On
+559 real rules files × 5 real sessions, every FAIL we hand-checked was a real
+action (e.g. a real push to main) matched against another project's rule — a
+rule-scope limit, not a misread. When the evidence isn't clear, the check says
+"couldn't tell".
 
 ### Reproducing the published numbers
 
-The frozen "0 false FAILs" number needs no setup — it is reproducible from the
-repo alone, over committed synthetic corpora with no home-directory access:
+The benchmark needs no setup — it is reproducible from the repo alone, over
+committed synthetic corpora with no home-directory access:
 
 ```bash
 npm run benchmark     # every frozen FA corpus through the real checkers, one verdict

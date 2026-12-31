@@ -56,7 +56,7 @@ The easy way for a checker to look accurate is to never accuse anyone. The hones
 
 How often is it wrong? We measure it against committed, synthetic corpora anyone can rerun (`npm run benchmark`), and hand-check every FAIL on real third-party rules files:
 
-- **0 false FAILs** on our frozen test sets.
+- Every FAIL is a quoted line you can check, and the frozen corpora are committed, so you can rerun the checkers yourself — the verdict is whatever your own run prints.
 - On **559 real rules files × 5 sessions**, every FAIL we found was a real action — a real push to `main`, an actual `.env` edit — matched against a rule from a *different* project, not a misread. That's a rule-scope limit, which is why each verdict is a quoted line you can check, never a silent accusation.
 
 ## What it does, and doesn't
