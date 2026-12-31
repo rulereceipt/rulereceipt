@@ -3,6 +3,8 @@
 //  - plugin/.claude-plugin/plugin.json `version` := package.json version
 //  - every `npx rulereceipt[@x.y.z]` in plugin/commands/*.md is pinned to that
 //    exact version (never @latest, never unpinned).
+//  - the `PIN` in .github/workflows/plugin-npx-matrix.yml tracks that version,
+//    so the clean-runner matrix proves the exact version the plugin ships.
 // Run automatically by the npm `version` lifecycle (so the bump lands in the
 // version commit) and enforced by tests/pluginVersion.test.ts. Idempotent; safe
 // to run by hand:  node scripts/bump-plugin-version.mjs
@@ -36,6 +38,17 @@ for (const f of readdirSync(commandsDir).filter((x) => x.endsWith(".md"))) {
     console.log(`${f} -> rulereceipt@${version}`);
     changed++;
   }
+}
+
+// 3) keep the plugin-npx-matrix workflow's PIN in step with the version, so the
+//    clean-runner matrix verifies the exact version the plugin commands pin.
+const matrixPath = join(root, ".github/workflows/plugin-npx-matrix.yml");
+const matrixBefore = readFileSync(matrixPath, "utf8");
+const matrixAfter = matrixBefore.replace(/(\n\s*PIN:\s*)"[0-9A-Za-z.\-]+"/, `$1"${version}"`);
+if (matrixAfter !== matrixBefore) {
+  writeFileSync(matrixPath, matrixAfter);
+  console.log(`plugin-npx-matrix.yml PIN -> ${version}`);
+  changed++;
 }
 
 if (changed === 0) console.log(`plugin already pinned to ${version} (no change).`);

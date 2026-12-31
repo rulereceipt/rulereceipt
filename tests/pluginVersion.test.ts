@@ -37,4 +37,14 @@ describe("plugin CLI version is pinned and in step with the package", () => {
       expect(body, `${f}: unpinned "npx rulereceipt" is forbidden`).not.toMatch(/npx rulereceipt(?!@)/);
     }
   });
+
+  it("the plugin-npx-matrix workflow PIN tracks the package version", () => {
+    // The clean-runner matrix must verify the EXACT version the plugin ships,
+    // not a stale one. scripts/bump-plugin-version.mjs keeps PIN in step; this
+    // fails the moment it drifts.
+    const wf = readFileSync(join(root, ".github/workflows/plugin-npx-matrix.yml"), "utf8");
+    const m = wf.match(/\n\s*PIN:\s*"([0-9A-Za-z.\-]+)"/);
+    expect(m, "plugin-npx-matrix.yml should declare a PIN").not.toBeNull();
+    expect(m?.[1], `matrix PIN should equal package version ${pkgVersion}`).toBe(pkgVersion);
+  });
 });
